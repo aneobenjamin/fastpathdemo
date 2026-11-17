@@ -15,3 +15,6 @@ __pycache__/
 web/node_modules/
 web/dist/
 web/.env.local
+
+# tracker local do wayfinder/triage (repo público)
+.scratch/

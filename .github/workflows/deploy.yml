@@ -1,9 +1,7 @@
 name: Deploy GitHub Pages
 
+# Manual only: the build still embeds VITE_NEO4J_* in the public bundle.
 on:
-  push:
-    branches: [main]
-    paths: ['web/**', '.github/workflows/deploy.yml']
   workflow_dispatch:
 
 permissions:
