@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
 from neo4j import GraphDatabase
+from neo4j.exceptions import ConstraintError
 
 from .config import OBSERVATION_TIME, settings
 from .notes import NOTES
@@ -36,6 +38,10 @@ def ensure_schema() -> None:
     run("CREATE CONSTRAINT note_code IF NOT EXISTS FOR (n:Note) REQUIRE n.code IS UNIQUE")
     run("CREATE CONSTRAINT tribe_id IF NOT EXISTS FOR (t:Tribe) REQUIRE t.id IS UNIQUE")
     run("CREATE INDEX note_event_perf IF NOT EXISTS FOR (e:NoteEvent) ON (e.perfId)")
+    run("CREATE CONSTRAINT event_id IF NOT EXISTS FOR (e:Event) REQUIRE e.id IS UNIQUE")
+    run("CREATE INDEX performance_event IF NOT EXISTS FOR (p:Performance) ON (p.eventId)")
+    run("CREATE INDEX note_event_event IF NOT EXISTS FOR (e:NoteEvent) ON (e.eventId)")
+    run("CREATE INDEX tribe_event IF NOT EXISTS FOR (t:Tribe) ON (t.eventId)")
     run(
         "UNWIND $notes AS n MERGE (note:Note {code: n.code}) SET note.name = n.name, note.label = n.label",
         notes=NOTES,
@@ -210,3 +216,122 @@ def delete_performances(where: str) -> int:
         """
     )
     return rows[0]["n"] if rows else 0
+
+
+# ---------------------------------------------------------------------------
+# Events
+#
+# Everything below works on ONE Event. `EventScope.run` is the only way these queries reach the database:
+# it injects `$eventId` and refuses a query that does not use it, so a forgotten filter cannot leak
+# another Event's data. The queries above this line are the older, global ones; they move behind a scope
+# as each route becomes Event-aware, and a test lists the routes that still use them.
+# ---------------------------------------------------------------------------
+
+# No 0/1/I/L/O, so a code read aloud or from a projected QR is hard to mistype.
+EVENT_ID_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+EVENT_ID_LENGTH = 8
+_EVENT_ID = re.compile(f"[{re.escape(EVENT_ID_ALPHABET)}]{{{EVENT_ID_LENGTH}}}")
+
+
+def is_event_id(value: object) -> bool:
+    return isinstance(value, str) and _EVENT_ID.fullmatch(value) is not None
+
+
+CREATE_EVENT_PERFORMANCE = """
+MATCH (ev:Event {id: $eventId})
+CREATE (p:Performance {
+  id: $id, eventId: $eventId, name: $name, createdAt: datetime(), durationMs: $durationMs,
+  noteCount: size($notes), obsTime: $obsTime,
+  isBot: $isBot, isGenerated: $isGenerated, archetype: $archetype
+})
+WITH p
+UNWIND range(0, size($notes) - 1) AS i
+WITH p, i, $notes[i] AS n
+MATCH (note:Note {code: n.code})
+CREATE (e:NoteEvent {t: n.t, noteCode: n.code, seq: i, perfId: p.id, eventId: $eventId})
+CREATE (e)-[:OF_NOTE]->(note)
+WITH p, e ORDER BY e.seq
+WITH p, collect(e) AS events
+CALL (p, events) {
+  WITH p, events[0] AS first
+  CREATE (p)-[:FIRST_EVENT]->(first)
+}
+CALL (events) {
+  UNWIND range(0, size(events) - 2) AS i
+  WITH events[i] AS a, events[i + 1] AS b
+  CREATE (a)-[:NEXT_EVENT]->(b)
+}
+RETURN p.id AS id
+"""
+
+
+class EventScope:
+    """The only door to an Event's data."""
+
+    def __init__(self, event_id: str):
+        if not is_event_id(event_id):
+            raise ValueError("invalid event id")
+        self.event_id = event_id
+
+    def run(self, query: str, **params: Any) -> list[dict]:
+        if "$eventId" not in query:
+            raise ValueError("an Event query must filter by $eventId")
+        if "eventId" in params:
+            raise ValueError("eventId is injected by the scope")
+        return run(query, eventId=self.event_id, **params)
+
+    def create(self, title: str, presenter_hash: str) -> bool:
+        """False when the id is already taken (the caller picks another code)."""
+        try:
+            self.run(
+                "CREATE (e:Event {id: $eventId, title: $title, presenterHash: $presenterHash, status: 'open', "
+                "createdAt: datetime(), lastActivityAt: datetime()})",
+                title=title,
+                presenterHash=presenter_hash,
+            )
+        except ConstraintError:
+            return False
+        return True
+
+    def get(self) -> dict | None:
+        rows = self.run(
+            """
+            MATCH (e:Event {id: $eventId})
+            OPTIONAL MATCH (p:Performance {eventId: $eventId}) WHERE NOT p.isBot AND NOT p.isGenerated
+            RETURN e {.id, .title, .status, createdAt: toString(e.createdAt), lastActivityAt: toString(e.lastActivityAt)} AS event,
+                   count(p) AS performances
+            """
+        )
+        return {**rows[0]["event"], "performances": rows[0]["performances"]} if rows else None
+
+    def presenter_hash(self) -> str | None:
+        rows = self.run("MATCH (e:Event {id: $eventId}) RETURN e.presenterHash AS hash")
+        return rows[0]["hash"] if rows else None
+
+    def touch(self) -> None:
+        self.run("MATCH (e:Event {id: $eventId}) SET e.lastActivityAt = datetime()")
+
+    def add_performance(
+        self,
+        name: str,
+        notes: list[dict],
+        *,
+        is_bot: bool = False,
+        is_generated: bool = False,
+        archetype: str | None = None,
+    ) -> str | None:
+        """Stores a Performance in this Event. Returns its new id, or None when the Event does not exist."""
+        perf_id = str(uuid.uuid4())
+        notes = sorted(notes, key=lambda n: n["t"])
+        rows = self.run(
+            CREATE_EVENT_PERFORMANCE,
+            id=perf_id,
+            name=name,
+            notes=[{"t": float(n["t"]), "code": int(n["code"])} for n in notes],
+            durationMs=float(notes[-1]["t"]) if notes else 0.0,
+            obsTime=float(OBSERVATION_TIME),
+            isBot=is_bot,
+            isGenerated=is_generated,
+            archetype=archetype,
+        )
+        return perf_id if rows else None

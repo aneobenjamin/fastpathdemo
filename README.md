@@ -157,7 +157,7 @@ Ou seja: só é "parecido" quem está no nível dos vizinhos que o FastPath de f
 ## Estrutura
 
 ```
-server/app/   main (API), pipeline, fastpath_aga, fastpath_local, analytics, llm, ask (catálogo Cypher), facts, bots, db
+server/app/   main (API), pipeline, fastpath_aga, fastpath_local, analytics, llm, ask (catálogo Cypher), facts, bots, graph (único módulo que fala com o Neo4j), events, policy, routes_events
 scripts/      seed.py, tune.py
 web/src/      pages/Participant.tsx, pages/stage/ (atos), components/, lib/ (audio, neo4j, api)
 docs/         aplicacoes.md

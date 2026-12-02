@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from . import db, i18n, llm
+from . import graph, i18n, llm
 
 # By default only people count; $include_bots opens the queries to the echo bots and AI compositions.
 HUMAN = "($include_bots OR (NOT p.isBot AND NOT coalesce(p.isGenerated, false)))"
@@ -172,7 +172,7 @@ def _route_by_keywords(question: str) -> tuple[str, dict]:
 
 def _english_rows(rows: list[dict]) -> list[dict]:
     """Swaps Portuguese text stored in the graph (tribe names, descriptions, profiles) for its English version."""
-    pairs = db.run(
+    pairs = graph.run(
         """
         MATCH (t:Tribe) RETURN t.name AS pt, t.name_en AS en
         UNION MATCH (t:Tribe) RETURN t.description AS pt, t.description_en AS en
@@ -213,7 +213,7 @@ def ask(question: str, lang: str = "pt") -> dict:
         query_id, params = _route_by_keywords(question)
     spec = CATALOG[query_id]
     params = {p: str(params.get(p, "")) for p in spec["params"]}
-    rows = db.run(spec["cypher"], include_bots=include_bots, **params)
+    rows = graph.run(spec["cypher"], include_bots=include_bots, **params)
     if lang == "en" and rows:
         rows = _english_rows(rows)
     params["include_bots"] = include_bots

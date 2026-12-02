@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 
-from app import bots, db  # noqa: E402
+from app import bots, graph  # noqa: E402
 
 
 def main():
@@ -18,12 +18,12 @@ def main():
     parser.add_argument("--reset", action="store_true", help="apaga TODAS as performances antes (inclusive humanas)")
     args = parser.parse_args()
 
-    db.ensure_schema()
-    removed = db.delete_performances("true" if args.reset else "p.isBot")
-    db.clear_results()
+    graph.ensure_schema()
+    removed = graph.delete_performances("true" if args.reset else "p.isBot")
+    graph.clear_results()
     created = 0
     for bot in bots.make_bots(args.per_archetype):
-        db.create_performance(bot["name"], bot["notes"], is_bot=True, archetype=bot["archetype"])
+        graph.create_performance(bot["name"], bot["notes"], is_bot=True, archetype=bot["archetype"])
         created += 1
     print(f"Removidas: {removed}. Bots criados: {created} ({len(bots.ARCHETYPES)} arquétipos).")
 
