@@ -1,5 +1,7 @@
 .DS_Store
 credentials*.txt
+/credentials/
+/handoff.txt
 token_github.txt
 .local/
 
