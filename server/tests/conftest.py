@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
-from app import graph, pipeline, ratelimit
+from app import graph, ratelimit, runs
 from app.config import Settings, configure
 from app.main import create_app
 
@@ -38,7 +38,6 @@ def make_settings(**overrides) -> Settings:
         neo4j_password=TEST_PASSWORD,
         neo4j_database=None,
         backend="local",
-        fallback_local=False,
         aura_client_id=None,
         aura_client_secret=None,
         aura_project_id=None,
@@ -93,8 +92,7 @@ def client(settings: Settings):
     """A running API on an empty database."""
     with GraphDatabase.driver(TEST_URI, auth=(TEST_USER, TEST_PASSWORD)) as driver:
         driver.execute_query("MATCH (n) DETACH DELETE n")
-    pipeline.job.update(status="idle", step=None, done=[])
-    pipeline._cache.clear()
+    runs.reset()
     ratelimit.reset()
     with TestClient(create_app(settings)) as api:
         yield api

@@ -69,7 +69,6 @@ class Settings:
 
     backend: str = field(default_factory=lambda: _env("FASTPATH_BACKEND", "aga"))
     # Never fall back silently to the NumPy simulation: a failed AGA session must show its real error.
-    fallback_local: bool = field(default_factory=lambda: _bool("FASTPATH_FALLBACK_LOCAL", False))
 
     aura_client_id: str | None = field(default_factory=lambda: _env("AURA_CLIENT_ID"))
     aura_client_secret: str | None = field(default_factory=lambda: _env("AURA_CLIENT_SECRET"))

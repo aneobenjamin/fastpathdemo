@@ -28,6 +28,7 @@ export const noteColor = (code: number) => NOTES[code]?.color ?? '#fff'
 
 export const tribeColor = (tribeId?: string | null) => {
   if (!tribeId) return '#8d8aa8'
-  const index = Number(tribeId.split('-')[1] ?? 0)
+  // Only a colour choice: the id ends with the Tribe index (<EVENT CODE>-<mode>-<index>); the server never reads it from here.
+  const index = Number(tribeId.split('-').at(-1) ?? 0) || 0
   return TRIBE_COLORS[index % TRIBE_COLORS.length]
 }

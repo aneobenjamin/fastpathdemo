@@ -141,42 +141,6 @@ def fetch_similar() -> list[dict]:
     )
 
 
-def clear_results() -> None:
-    run("MATCH ()-[s:SIMILAR_TO]->() DELETE s")
-    run("MATCH (t:Tribe) DETACH DELETE t")
-
-
-def write_results(perf_rows: list[dict], tribes: list[dict], similar: list[dict]) -> None:
-    clear_results()
-    run(
-        """
-        UNWIND $rows AS r
-        MATCH (p:Performance {id: r.id})
-        SET p += r.props
-        """,
-        rows=perf_rows,
-    )
-    run(
-        """
-        UNWIND $tribes AS t
-        CREATE (tr:Tribe) SET tr = t
-        WITH tr
-        MATCH (p:Performance) WHERE p.id IN tr.memberIds
-        CREATE (p)-[:IN_TRIBE {mode: tr.mode}]->(tr)
-        """,
-        tribes=tribes,
-    )
-    run("MATCH (t:Tribe) REMOVE t.memberIds")
-    run(
-        """
-        UNWIND $sims AS s
-        MATCH (a:Performance {id: s.source}), (b:Performance {id: s.target})
-        CREATE (a)-[:SIMILAR_TO {mode: s.mode, rank: s.rank, cosine: s.cosine, euclidean: s.euclidean, score: s.score}]->(b)
-        """,
-        sims=similar,
-    )
-
-
 def save_explanation(source: str, target: str, mode: str, text: str, lang: str = "pt") -> None:
     prop = "explanation_en" if lang == "en" else "explanation"
     run(
@@ -402,3 +366,55 @@ class EventScope:
             "p.profileText_en, p.tribe_full, p.tribe_notes, p.x_full, p.y_full, p.x_notes, p.y_notes, "
             "p.originality, p.emb_full, p.emb_notes, p.factsJson"
         )
+
+    def node_id_map(self) -> dict[int, str]:
+        """Internal node id -> Performance id, for the engine that reports results by node id (AGA).
+
+        The ONE place this mapping is made. It still uses `id()`: the AGA projection reports those ids,
+        and `elementId()` is not what it returns, so do not migrate it.
+        """
+        rows = self.run("MATCH (p:Performance {eventId: $eventId}) RETURN id(p) AS nodeId, p.id AS id")
+        return {r["nodeId"]: r["id"] for r in rows}
+
+    def write_results(self, perf_rows: list[dict], tribes: list[dict], similar: list[dict]) -> None:
+        """Replaces this Event's results in ONE transaction: the Stage sees the old results or the new, never half."""
+
+        def work(tx) -> None:
+            def step(query: str, **params: Any) -> None:
+                if "$eventId" not in query:
+                    raise ValueError("an Event query must filter by $eventId")
+                tx.run(query, eventId=self.event_id, **params).consume()
+
+            step("MATCH (:Performance {eventId: $eventId})-[s:SIMILAR_TO]->() DELETE s")
+            step("MATCH (t:Tribe {eventId: $eventId}) DETACH DELETE t")
+            step(
+                """
+                UNWIND $rows AS r
+                MATCH (p:Performance {id: r.id, eventId: $eventId})
+                SET p += r.props
+                """,
+                rows=perf_rows,
+            )
+            step(
+                """
+                UNWIND $tribes AS t
+                CREATE (tr:Tribe) SET tr = t, tr.eventId = $eventId
+                WITH tr, t.memberIds AS members
+                REMOVE tr.memberIds
+                WITH tr, members
+                MATCH (p:Performance {eventId: $eventId}) WHERE p.id IN members
+                CREATE (p)-[:IN_TRIBE {mode: tr.mode}]->(tr)
+                """,
+                tribes=tribes,
+            )
+            step(
+                """
+                UNWIND $sims AS s
+                MATCH (a:Performance {id: s.source, eventId: $eventId}), (b:Performance {id: s.target, eventId: $eventId})
+                CREATE (a)-[:SIMILAR_TO {mode: s.mode, rank: s.rank, cosine: s.cosine, euclidean: s.euclidean, score: s.score}]->(b)
+                """,
+                sims=similar,
+            )
+
+        with driver().session(database=settings.neo4j_database) as session:
+            session.execute_write(work)

@@ -34,12 +34,6 @@ def test_settings_read_the_environment_when_built_not_before(monkeypatch):
     assert Settings().knn_top_k == 9
 
 
-def test_a_failed_aga_session_does_not_fall_back_to_numpy_by_default(monkeypatch):
-    monkeypatch.delenv("FASTPATH_FALLBACK_LOCAL", raising=False)
-
-    assert Settings().fallback_local is False
-
-
 def test_the_app_builds_without_any_aura_variable(monkeypatch, neo4j_ready):
     for name in AURA_VARIABLES:
         monkeypatch.delenv(name, raising=False)

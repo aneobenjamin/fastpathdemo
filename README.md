@@ -19,7 +19,7 @@ O FastPath transforma cada sequência de eventos no tempo em um embedding. Com e
 | `server/` (FastAPI) | Notebook do apresentador | Sessão Aura Graph Analytics, FastPath, KNN, tribos, layout e LLM |
 | AuraDB | Neo4j Aura | Fonte única: melodias, embeddings, tribos, `SIMILAR_TO` |
 
-O FastPath roda numa sessão do **Aura Graph Analytics** (`gds.fast_path.mutate`, preview). Sem chaves de API, use `FASTPATH_BACKEND=local` para ensaiar com uma reimplementação local em NumPy; o palco mostra o selo "FastPath local (simulado)". Se a sessão AGA falhar, o servidor mostra o erro real e **não** troca para o NumPy em silêncio; para aceitar o NumPy nesse caso, defina `FASTPATH_FALLBACK_LOCAL=true`.
+O FastPath roda numa sessão do **Aura Graph Analytics** (`gds.fast_path.mutate`, preview). Sem chaves de API, use `FASTPATH_BACKEND=local` para ensaiar com uma reimplementação local em NumPy; o palco mostra o selo "Simulação NumPy, não é o FastPath da Neo4j". Se a sessão AGA falhar, o servidor mostra o erro real e **nunca** troca para o NumPy em silêncio.
 
 ## Como rodar no dia a dia
 
@@ -40,7 +40,7 @@ Com o [Setup](#setup) feito uma vez, a apresentação se resume a:
 5. **Apresente** seguindo o [roteiro](#roteiro-da-apresentação-15-min). No ato 2, *Rodar FastPath* leva cerca de 1,5 minuto com ~80 melodias.
 6. **Depois do evento:** *Encerrar sessão AGA* na engrenagem, porque a sessão é cobrada enquanto existir. Se esquecer, a Aura apaga a sessão sozinha depois de 3 horas sem uso (`GDS_SESSION_TTL_MIN`, padrão 180).
 
-O selo "FastPath local (simulado)" no palco indica que o AGA não respondeu e o pipeline usou a reimplementação em NumPy. Rode de novo depois de aquecer a sessão.
+O selo "Simulação NumPy, não é o FastPath da Neo4j" no palco indica que a rodada usa a reimplementação em NumPy (`FASTPATH_BACKEND=local`). Hoje o motor AGA ainda não atende um Event por vez (próximo passo do roadmap): com `FASTPATH_BACKEND=aga` a rodada falha com essa mensagem, em vez de cair no NumPy.
 
 ## Setup
 
@@ -157,7 +157,7 @@ Ou seja: só é "parecido" quem está no nível dos vizinhos que o FastPath de f
 ## Estrutura
 
 ```
-server/app/   main (API), pipeline, fastpath_aga, fastpath_local, analytics, llm, ask (catálogo Cypher), facts, bots, graph (único módulo que fala com o Neo4j), events, policy, routes_events
+server/app/   main (API), runs (uma rodada por vez em cada Event), embeddings (escolhe o motor), pipeline (explicar e compor), fastpath_aga, fastpath_local, analytics, llm, ask (catálogo Cypher), facts, bots, graph (único módulo que fala com o Neo4j), events, stage, performances, ratelimit, policy, routes_events, routes_performances, routes_presenter
 scripts/      seed.py, tune.py
 web/src/      pages/Participant.tsx, pages/stage/ (atos), components/, lib/ (audio, neo4j, api)
 docs/         aplicacoes.md

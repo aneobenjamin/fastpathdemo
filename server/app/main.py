@@ -57,16 +57,6 @@ def delete_session() -> dict:
     return {"deleted": aga.delete_session()}
 
 
-@router.post("/api/run", policy="legacy")
-def run() -> dict:
-    return pipeline.start_job()
-
-
-@router.get("/api/job", policy="legacy")
-def job() -> dict:
-    return pipeline.job
-
-
 class ExplainBody(BaseModel):
     a: str
     b: str

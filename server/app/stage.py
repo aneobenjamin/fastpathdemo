@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import json
 
-from . import bots, events
+from . import bots, events, runs
 from .config import settings
 from .facts import melody_facts
 from .graph import EventScope
-from .pipeline import STEPS
 
 MAX_ECHOES_PER_ARCHETYPE = 12
 
@@ -26,11 +25,6 @@ def _scope(code: str) -> EventScope:
     if event_code is None:
         raise EventMissing
     return EventScope(event_code)
-
-
-def idle_job() -> dict:
-    """A run per Event arrives with ticket 07; until then no Event has a run in progress."""
-    return {"status": "idle", "step": None, "done": [], "steps": [{"id": s, "label": label} for s, label in STEPS]}
 
 
 def lobby(code: str) -> dict:
@@ -51,7 +45,7 @@ def state(code: str) -> dict:
         "performances": performances,
         "tribes": tribes,
         "similar": scope.fetch_similar(),
-        "job": idle_job(),
+        "job": runs.get(scope.event_id),
         "hasResults": bool(tribes),
     }
 
