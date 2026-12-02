@@ -44,6 +44,7 @@ def make_settings(**overrides) -> Settings:
         aura_instance_id=None,
         openai_api_key=None,
         openai_base_url=None,
+        gcp_project=None,
         cors_origins=(PAGES_ORIGIN,),
         rate_limit_writes_per_min=300,
         rate_limit_reads_per_min=3000,

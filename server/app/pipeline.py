@@ -9,6 +9,7 @@ import numpy as np
 from . import analytics, fastpath_local, graph, i18n, llm
 from .config import DEFAULT_THRESHOLDS, MODE_LABELS, MODES, settings, verdict
 from .facts import melody_facts
+from .runs import tribe_id
 
 log = logging.getLogger(__name__)
 
@@ -120,9 +121,9 @@ def _load_cache(scope: graph.EventScope) -> dict:
     return {"ids": ids, "results": results}
 
 
-def compose(scope: graph.EventScope, tribe_id: str, budget: llm.Budget | None = None) -> dict:
+def compose(scope: graph.EventScope, target_tribe: str, budget: llm.Budget | None = None) -> dict:
     cache = _load_cache(scope)
-    tribe_rows = scope.run("MATCH (t:Tribe {id: $id, eventId: $eventId}) RETURN t {.*} AS t", id=tribe_id)
+    tribe_rows = scope.run("MATCH (t:Tribe {id: $id, eventId: $eventId}) RETURN t {.*} AS t", id=target_tribe)
     if not tribe_rows:
         raise NotFound("i18n:tribe_not_found")
     tribe = tribe_rows[0]["t"]
@@ -134,7 +135,7 @@ def compose(scope: graph.EventScope, tribe_id: str, budget: llm.Budget | None = 
         MATCH (p:Performance {eventId: $eventId})-[:IN_TRIBE {mode: $mode}]->(:Tribe {id: $id, eventId: $eventId})
         RETURN p.id AS id ORDER BY p.isBot, rand() LIMIT 3
         """,
-        mode=mode, id=tribe_id,
+        mode=mode, id=target_tribe,
     )
     performances = {p["id"]: p for p in scope.fetch_performances()}
     from .notes import CODE_TO_NAME
@@ -150,7 +151,7 @@ def compose(scope: graph.EventScope, tribe_id: str, budget: llm.Budget | None = 
     scope.run(
         "MATCH (p:Performance {id: $id, eventId: $eventId}) SET p.generatedText = $text, p.generatedText_en = $text_en, "
         "p.name_en = $title_en, p.composedFor = $tribe",
-        id=perf_id, text=composition["text"], text_en=composition["text_en"], title_en=composition["title_en"], tribe=tribe_id,
+        id=perf_id, text=composition["text"], text_en=composition["text_en"], title_en=composition["title_en"], tribe=target_tribe,
     )
 
     new_perf = {"id": perf_id, "notes": composition["notes"]}
@@ -170,8 +171,8 @@ def compose(scope: graph.EventScope, tribe_id: str, budget: llm.Budget | None = 
         r = cache["results"][m]
         xy, tribe_index, neighbors = analytics.place(new_vecs[m], ids, r["matrix"], r["coords"], r["centroids"])
         props[f"x_{m}"], props[f"y_{m}"] = float(xy[0]), float(xy[1])
-        props[f"tribe_{m}"] = f"{m}-{tribe_index}"
-        landed[m] = f"{m}-{tribe_index}"
+        landed[m] = tribe_id(scope.event_id, m, int(tribe_index))
+        props[f"tribe_{m}"] = landed[m]
         matrix = np.vstack([r["matrix"], new_vecs[m]])
         candidates = [(perf_id, nid, s) for nid, s in neighbors]
         sims.extend(analytics.rerank(ids + [perf_id], matrix, candidates, 5, settings.cosine_weight, m))
@@ -202,9 +203,9 @@ def compose(scope: graph.EventScope, tribe_id: str, budget: llm.Budget | None = 
         "text_en": composition["text_en"],
         "generatedBy": composition["generatedBy"],
         "notes": composition["notes"],
-        "targetTribe": tribe_id,
+        "targetTribe": target_tribe,
         "landedTribe": landed[mode],
-        "landedInTarget": landed[mode] == tribe_id,
+        "landedInTarget": landed[mode] == target_tribe,
         "x": props[f"x_{mode}"],
         "y": props[f"y_{mode}"],
         "neighbors": [s for s in sims if s["mode"] == mode],

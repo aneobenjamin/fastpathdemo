@@ -409,6 +409,24 @@ def test_compose_adds_a_generated_melody_to_this_event_only(client):
         id=body["performanceId"])
     assert {(r["e"], r["l"]) for r in wired if r["l"] != "Note"} <= {(a["eventCode"], "Tribe"), (a["eventCode"], "Performance"), (a["eventCode"], "NoteEvent")}
     assert all(neighbour["target"] for neighbour in body["neighbors"])
+    # it sits in one Tribe per mode, and those are this Event's Tribes
+    tribes = cypher(
+        "MATCH (:Performance {id: $id})-[r:IN_TRIBE]->(t:Tribe) RETURN r.mode AS mode, t.id AS id, t.eventId AS e ORDER BY mode",
+        id=body["performanceId"])
+    assert [(t["mode"], t["e"]) for t in tribes] == [("full", a["eventCode"]), ("notes", a["eventCode"])]
+    assert {t["id"] for t in tribes if t["mode"] == "full"} == {body["landedTribe"]}
+    assert body["landedInTarget"] is (body["landedTribe"] == tribe)
+
+
+def test_a_second_composition_works_after_the_first(client):
+    """The first melody is now part of the Event: placing the next one has to read it back."""
+    event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    tribe = tribe_ids(event)[0]
+
+    first, second = compose(client, event, tribe), compose(client, event, tribe)
+
+    assert first.status_code == second.status_code == 200
+    assert first.json()["performanceId"] != second.json()["performanceId"]
 
 
 def test_compose_uses_the_model_melody_when_there_is_one(client, model):
