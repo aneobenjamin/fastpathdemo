@@ -28,6 +28,7 @@ def test_an_event_that_is_full_refuses_more_performances(client):
 
 def test_the_size_limit_is_per_event(client):
     first, second = create(client), create(client)
+    ratelimit.reset()  # creating an Event is a write too; this test is about Event size, not about the address
     send(client, first["eventCode"])
     send(client, first["eventCode"])
 

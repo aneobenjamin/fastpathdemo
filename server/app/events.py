@@ -14,9 +14,10 @@ import secrets
 import unicodedata
 from dataclasses import dataclass
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from . import graph
+from .config import settings
 from .graph import EVENT_ID_ALPHABET, EVENT_ID_LENGTH, EventScope
 
 PRESENTER_GROUPS = 3
@@ -150,3 +151,13 @@ def creation_gate(request: Request) -> None:
     HTTPException(403) here. Nothing else changes.
     """
     return None
+
+
+def creation_quota() -> None:
+    """The daily limit on new Events, all Presenters together (MAX_EVENTS_PER_DAY, rolling 24 hours).
+
+    A dependency of its own, next to `creation_gate`: swapping the gate for a login must not drop the limit.
+    Two requests at the very same instant can both pass; the per-IP limit keeps that overshoot tiny.
+    """
+    if graph.events_created_since(24) >= settings.max_events_per_day:
+        raise HTTPException(429, "i18n:events_daily_limit")

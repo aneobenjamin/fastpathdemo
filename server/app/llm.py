@@ -32,6 +32,19 @@ LANG_RULE = {
 _client = None
 
 
+class Budget:
+    """The language-model calls one Event may still make. `exhausted` tells the run it fell back to rule-based texts."""
+
+    def __init__(self, scope, limit: int) -> None:
+        self.scope, self.limit, self.exhausted = scope, limit, False
+
+    def take(self) -> bool:
+        if self.scope.spend_llm_call(self.limit):
+            return True
+        self.exhausted = True
+        return False
+
+
 def reset() -> None:
     """Forgets the cached client so the next call uses the current settings."""
     global _client
@@ -51,8 +64,12 @@ def _openai():
     return _client
 
 
-def chat_json(task: str, payload: dict, temperature: float = 0.8, lang: str = "both") -> dict | None:
+def chat_json(
+    task: str, payload: dict, temperature: float = 0.8, lang: str = "both", budget: Budget | None = None
+) -> dict | None:
     if not enabled():
+        return None
+    if budget is not None and not budget.take():
         return None
     try:
         response = _openai().chat.completions.create(
@@ -103,7 +120,7 @@ _TAG_NAMES = {
 }
 
 
-def name_tribes(tribes: list[dict]) -> dict[str, dict]:
+def name_tribes(tribes: list[dict], budget: Budget | None = None) -> dict[str, dict]:
     result = chat_json(
         "Dê um nome criativo (2 a 3 palavras) e uma descrição de uma frase curta para cada tribo musical, "
         "baseado nas estatísticas. Nomes devem ser distintos entre si. "
@@ -112,6 +129,7 @@ def name_tribes(tribes: list[dict]) -> dict[str, dict]:
         "e não repita a mesma característica em todas. "
         'Responda: {"tribes": [{"id": "...", "name": "...", "description": "...", "name_en": "...", "description_en": "..."}]}',
         {"tribes": [{"id": t["id"], **t["facts"]} for t in tribes]},
+        budget=budget,
     )
     named = {t["id"]: t for t in (result or {}).get("tribes", []) if t.get("id")}
     if all(named.get(t["id"], {}).get("name") for t in tribes):
@@ -175,7 +193,7 @@ def _fallback_profile(p: dict) -> dict:
     return {"title": title, "text": text, "title_en": title_en, "text_en": text_en}
 
 
-def profiles(people: list[dict]) -> dict[str, dict]:
+def profiles(people: list[dict], budget: Budget | None = None) -> dict[str, dict]:
     keys = ("id", "name", "facts", "tribeName", "tribeName_en", "soulmate", "soulmate_en", "originality")
 
     def batch(chunk: list[dict]) -> dict[str, dict]:
@@ -185,6 +203,7 @@ def profiles(people: list[dict]) -> dict[str, dict]:
             "alma gêmea musical (quando houver). Nos campos _en use tribeName_en e soulmate_en. "
             'Responda: {"profiles": [{"id": "...", "title": "...", "text": "...", "title_en": "...", "text_en": "..."}]}',
             {"people": [{k: p.get(k) for k in keys} for p in chunk]},
+            budget=budget,
         )
         got = {r["id"]: r for r in (result or {}).get("profiles", []) if r.get("id")}
         return {p["id"]: _both(got[p["id"]], "title", "text") if got.get(p["id"], {}).get("title") else _fallback_profile(p) for p in chunk}

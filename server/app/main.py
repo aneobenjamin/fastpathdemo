@@ -87,7 +87,10 @@ async def _lifespan(_: FastAPI):
         graph.ensure_schema()
     except Exception as exc:
         logging.warning("Neo4j indisponível no startup: %s", exc)
+    if settings.backend == "aga" and aga_sessions.sessions.configured:
+        aga_sessions.sessions.start_janitor()
     yield
+    aga_sessions.sessions.stop_janitor()
     graph.close()
 
 

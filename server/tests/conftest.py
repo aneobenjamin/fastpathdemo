@@ -48,6 +48,7 @@ def make_settings(**overrides) -> Settings:
         rate_limit_writes_per_min=300,
         rate_limit_reads_per_min=3000,
         max_performances_per_event=300,
+        max_events_per_day=1000,
     )
     values.update(overrides)
     return Settings(**values)

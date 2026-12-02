@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from . import events, lifecycle
 from .policy import PolicyRouter
+from .ratelimit import limit_writes
 
 router = PolicyRouter(prefix="/api/events")
 
@@ -15,7 +16,7 @@ class CreateEventBody(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
 
-@router.post("", policy="public", status_code=201, dependencies=[Depends(events.creation_gate)])
+@router.post("", policy="public", status_code=201, dependencies=[Depends(limit_writes), Depends(events.creation_gate), Depends(events.creation_quota)])
 def create_event(body: CreateEventBody, response: Response) -> dict:
     # The Presenter code leaves the server once, in this response. Never let a cache keep it.
     response.headers["Cache-Control"] = "no-store"

@@ -47,9 +47,9 @@ def _aga(scope: EventScope, report: Callable[[str], None]) -> Embedded:
     node_to_perf = scope.node_id_map()
     try:
         for attempt in (1, 2):
-            gds = sessions.get_or_create(scope.event_id)
             try:
-                vectors, knn = fastpath_aga.run(gds, scope.event_id, node_to_perf, settings.knn_candidates, report)
+                with sessions.lease(scope.event_id) as gds:
+                    vectors, knn = fastpath_aga.run(gds, scope.event_id, node_to_perf, settings.knn_candidates, report)
                 return Embedded(vectors=vectors, knn=knn, engine="aga", simulated=False)
             except SessionStatusError:
                 if attempt == 2:

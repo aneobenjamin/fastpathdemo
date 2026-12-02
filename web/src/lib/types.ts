@@ -89,6 +89,8 @@ export type Job = {
   people?: number
   total?: number
   llm?: boolean
+  /** True when this Event used up its language-model calls and the texts are the rule-based ones. */
+  llmLimited?: boolean
 }
 
 export type StageState = {
