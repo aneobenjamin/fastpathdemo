@@ -103,10 +103,18 @@ export type Health = {
   neo4j: boolean
   backend: string
   agaConfigured: boolean
-  session: string
   llm: boolean
   model: string | null
   fastpath?: Record<string, number>
+}
+
+/** The Event's own AGA session: idle | starting | ready | error. `error` is an `i18n:` key. */
+export type AgaSession = {
+  status: string
+  error: string | null
+  active: number
+  limit: number
+  ttlMinutes: number
 }
 
 export type Lobby = {

@@ -5,7 +5,8 @@ from __future__ import annotations
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from . import runs, stage
+from . import aga_sessions, runs, stage
+from .config import settings
 from .policy import PolicyRouter
 
 router = PolicyRouter(prefix="/api/events/{code}")
@@ -56,3 +57,30 @@ def run(code: str) -> dict:
 @router.get("/job", policy="presenter")
 def job(code: str) -> dict:
     return runs.get(code.upper())
+
+
+def _known(code: str) -> str:
+    """The Event code the way the registries key it (the presenter policy has already proved it is a real Event)."""
+    return code.upper()
+
+
+@router.get("/session", policy="presenter")
+def session(code: str) -> dict:
+    return aga_sessions.sessions.snapshot(_known(code))
+
+
+@router.post("/session/warmup", policy="presenter")
+def warmup(code: str) -> dict:
+    """Starts this Event's AGA session in the background, so the first run does not wait for it."""
+    code = _known(code)
+    if settings.backend != "aga":
+        return {"status": "not-used"}
+    if not aga_sessions.sessions.configured:
+        raise HTTPException(409, "i18n:aura_not_configured")
+    return {"status": aga_sessions.sessions.warmup(code)}
+
+
+@router.delete("/session", policy="presenter")
+def end_session(code: str) -> dict:
+    """Ends this Event's AGA session now (it is billed while it lives)."""
+    return {"deleted": aga_sessions.sessions.release(_known(code))}

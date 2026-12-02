@@ -3,10 +3,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { Aurora } from '../../components/Aurora'
 import { LangToggle } from '../../components/LangToggle'
 import { Button, Dot, Logo, Neo4jLogo } from '../../components/ui'
-import { api, API_URL, presenterApi, type PresenterApi } from '../../lib/api'
+import { API_URL, presenterApi, type PresenterApi } from '../../lib/api'
 import { unlockAudio } from '../../lib/audio'
 import { getLang, setLang, useI18n, type Key } from '../../lib/i18n'
-import type { Mode } from '../../lib/types'
+import type { AgaSession, Mode } from '../../lib/types'
 import { Applications } from './acts/Applications'
 import { Ask } from './acts/Ask'
 import { Compose } from './acts/Compose'
@@ -84,7 +84,7 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
           </nav>
           <div className="flex items-center gap-4">
             <Status label="Neo4j" ok={data.online && !!data.health?.neo4j} />
-            <Status label={data.health?.backend === 'local' ? 'NumPy' : 'AGA'} ok={data.health?.session === 'ready' || data.health?.backend === 'local'} pending={data.health?.session === 'starting'} />
+            <Status label={data.health?.backend === 'local' ? 'NumPy' : 'AGA'} ok={data.session?.status === 'ready' || data.health?.backend === 'local'} pending={data.session?.status === 'starting'} />
             <Status label="LLM" ok={!!data.health?.llm} />
             <LangToggle />
             <button onClick={() => setControls((v) => !v)} className="rounded-full p-2 text-white/50 ring-1 ring-white/10 hover:text-white" aria-label={t('stage.controls')}>
@@ -147,7 +147,7 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
       </div>
 
       <AnimatePresence>
-        {controls && <Controls onClose={() => setControls(false)} presenter={presenter} refresh={data.refresh} session={data.health?.session} />}
+        {controls && <Controls onClose={() => setControls(false)} presenter={presenter} refresh={data.refresh} session={data.session} />}
       </AnimatePresence>
     </div>
   )
@@ -162,7 +162,7 @@ function Status({ label, ok, pending }: { label: string; ok: boolean; pending?: 
   )
 }
 
-function Controls({ onClose, presenter, refresh, session }: { onClose: () => void; presenter: PresenterApi; refresh: () => Promise<void>; session?: string }) {
+function Controls({ onClose, presenter, refresh, session }: { onClose: () => void; presenter: PresenterApi; refresh: () => Promise<void>; session: AgaSession | null }) {
   const { t, err } = useI18n()
   const [msg, setMsg] = useState<string | null>(null)
   const act = (label: string, fn: () => Promise<unknown>) => async () => {
@@ -187,14 +187,16 @@ function Controls({ onClose, presenter, refresh, session }: { onClose: () => voi
         <h3 className="font-display text-xl font-bold">{t('ctrl.title')}</h3>
         <button onClick={onClose} className="text-2xl text-white/40 hover:text-white">×</button>
       </div>
-      <p className="text-sm text-white/50">{t('ctrl.session')} <span className="font-mono">{session ?? '-'}</span></p>
-      <Button variant="soft" onClick={act(t('ctrl.warmup'), api.warmup)}>{t('ctrl.warmup')}</Button>
+      <p className="text-sm text-white/50">{t('ctrl.session')} <span className="font-mono">{session?.status ?? '-'}</span></p>
+      {session?.error && <p className="text-sm text-red-300">{err(session.error)}</p>}
+      {session && <p className="text-xs text-white/40">{t('ctrl.sessionLimit', { active: session.active, limit: session.limit, ttl: session.ttlMinutes })}</p>}
+      <Button variant="soft" onClick={act(t('ctrl.warmup'), presenter.warmup)}>{t('ctrl.warmup')}</Button>
       <Button variant="soft" onClick={act(t('ctrl.seedShort'), () => presenter.seed(6))}>{t('ctrl.seed')}</Button>
       <Button variant="soft" onClick={act(t('ctrl.reloadShort'), async () => 'ok')}>{t('ctrl.reload')}</Button>
       <div className="my-2 h-px bg-white/10" />
       <Button variant="ghost" onClick={act(t('ctrl.clearPeopleShort'), () => presenter.reset(true))}>{t('ctrl.clearPeople')}</Button>
       <Button variant="ghost" onClick={act(t('ctrl.clearAll'), () => presenter.reset(false))}>{t('ctrl.clearAll')}</Button>
-      <Button variant="ghost" onClick={act(t('ctrl.endSession'), api.deleteSession)}>{t('ctrl.endSession')}</Button>
+      <Button variant="ghost" onClick={act(t('ctrl.endSession'), presenter.endSession)}>{t('ctrl.endSession')}</Button>
       <div className="mt-auto space-y-1 font-mono text-[11px] text-white/40">
         <p>{t('ctrl.shortcuts')}</p>
         {msg && <p className="break-words text-white/60">{msg}</p>}

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import threading
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 
@@ -11,10 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from . import aga_sessions, graph, llm, pipeline
 from . import ask as ask_module
-from . import graph, llm, pipeline
 from .config import Settings, configure, load_settings, settings
-from .fastpath_aga import aga
 from .policy import PolicyRouter, include
 from .routes_events import router as events_router
 from .routes_performances import router as performances_router
@@ -34,27 +32,11 @@ def health() -> dict:
     return {
         "neo4j": neo4j_ok,
         "backend": settings.backend,
-        "agaConfigured": aga.configured,
-        "session": aga.refresh_status() if settings.backend == "aga" and aga.configured else aga.status,
+        "agaConfigured": aga_sessions.sessions.configured,
         "llm": llm.enabled(),
         "model": settings.openai_model if llm.enabled() else None,
         "fastpath": asdict(settings.fastpath("full")),
     }
-
-
-@router.post("/api/session/warmup", policy="legacy")
-def warmup() -> dict:
-    if settings.backend != "aga":
-        return {"session": "not-used"}
-    # aga.session() confirms a cached session with the Aura API and recreates it when it is gone.
-    if aga.status != "starting":
-        threading.Thread(target=aga.session, daemon=True).start()
-    return {"session": aga.status}
-
-
-@router.delete("/api/session", policy="legacy")
-def delete_session() -> dict:
-    return {"deleted": aga.delete_session()}
 
 
 class ExplainBody(BaseModel):

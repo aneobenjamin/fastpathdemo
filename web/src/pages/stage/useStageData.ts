@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type PresenterApi } from '../../lib/api'
-import type { Health, Job, Lobby, StageState } from '../../lib/types'
+import type { AgaSession, Health, Job, Lobby, StageState } from '../../lib/types'
 
 /** `onDenied` runs when the server stops accepting the Presenter code (so the Stage can ask for it again). */
 export function useStageData(presenter: PresenterApi, onDenied: () => void) {
   const [health, setHealth] = useState<Health | null>(null)
+  const [session, setSession] = useState<AgaSession | null>(null)
   const [online, setOnline] = useState(true)
   const [state, setState] = useState<StageState | null>(null)
   const [lobby, setLobby] = useState<Lobby | null>(null)
@@ -24,7 +25,7 @@ export function useStageData(presenter: PresenterApi, onDenied: () => void) {
   }, [presenter, onDenied])
 
   useEffect(() => {
-    const tick = () =>
+    const tick = () => {
       api
         .health()
         .then((h) => {
@@ -32,11 +33,16 @@ export function useStageData(presenter: PresenterApi, onDenied: () => void) {
           setOnline(true)
         })
         .catch(() => setOnline(false))
+      presenter
+        .session()
+        .then(setSession)
+        .catch((e) => e instanceof ApiError && e.status === 403 && onDenied())
+    }
     tick()
     refresh()
     const id = window.setInterval(tick, 5000)
     return () => window.clearInterval(id)
-  }, [refresh])
+  }, [refresh, presenter, onDenied])
 
   useEffect(() => {
     const tick = () =>
@@ -73,7 +79,7 @@ export function useStageData(presenter: PresenterApi, onDenied: () => void) {
     }
   }, [presenter])
 
-  return { health, online, state, lobby, job, refresh, run }
+  return { health, session, online, state, lobby, job, refresh, run }
 }
 
 export type StageData = ReturnType<typeof useStageData>
