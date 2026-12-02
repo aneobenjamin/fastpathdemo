@@ -31,7 +31,7 @@ Com o [Setup](#setup) feito uma vez, a apresentação se resume a:
    cd server && .venv/bin/uvicorn app.main:create_app --factory --port 8000 --reload
    ```
 
-2. **Abra o palco** no Chrome: [aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco](https://aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco). Para rodar o site localmente, use `cd web && npm run dev` e abra `http://127.0.0.1:5173/#/palco`.
+2. **Crie um Event** em `#/novo` (guarde o Presenter code) e **abra o palco** do Event em `#/palco/<EVENT CODE>`, que pede o Presenter code se este navegador não o conhece. Antes, o palco abria sem código; hoje cada Event tem o seu. Endereço antigo para referência: [aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco](https://aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco). Para rodar o site localmente, use `cd web && npm run dev` e abra `http://127.0.0.1:5173/#/palco`.
 3. **Prepare na engrenagem** (canto do palco):
    - *Aquecer sessão AGA*: cerca de 1 a 2 minutos. Se a sessão anterior expirou, o servidor percebe e cria outra.
    - *Criar ecos robôs (36)*, se a galáxia estiver vazia. Faz o mesmo que o `scripts/seed.py`.
@@ -69,10 +69,10 @@ Tempos medidos: abrir a sessão leva cerca de 55 a 80 s. Uma rodada do pipeline 
 
 A sessão se chama `GDS_SESSION_NAME` (padrão `fastpath-music`) e a Aura a apaga depois de `GDS_SESSION_TTL_MIN` minutos sem uso (padrão 180). O servidor confere com a API da Aura se a sessão ainda existe: ao aquecer, a cada 30 s no status do palco e quando uma rodada falha. Se ela sumiu ou falhou, o servidor cria outra e repete a rodada.
 
-Popular os "ecos" (36 bots em 6 arquétipos, para a galáxia não começar vazia). O botão *Criar ecos robôs* na engrenagem do palco faz o mesmo:
+Popular os "ecos" de **um Event** (36 bots em 6 arquétipos, para a galáxia não começar vazia). O botão *Criar ecos robôs* na engrenagem do palco faz o mesmo, pedindo o Presenter code:
 
 ```bash
-server/.venv/bin/python scripts/seed.py --per-archetype 6
+server/.venv/bin/python scripts/seed.py CODIGO_DO_EVENT --per-archetype 6
 ```
 
 #### Testes do servidor

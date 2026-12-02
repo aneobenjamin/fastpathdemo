@@ -112,7 +112,7 @@ function Created({ event, onAnother }: { event: CreatedEvent; onAnother: () => v
         </label>
 
         <div className="flex flex-wrap gap-3">
-          <Button disabled={!saved} onClick={() => { window.location.hash = '/palco' }}>
+          <Button disabled={!saved} onClick={() => { window.location.hash = `/palco/${event.eventCode}` }}>
             {t('event.made.openStage')}
           </Button>
           <Button variant="ghost" onClick={onAnother}>

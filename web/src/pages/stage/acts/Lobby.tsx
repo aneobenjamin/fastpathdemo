@@ -1,20 +1,13 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
-import { useI18n, type Lang } from '../../../lib/i18n'
+import { joinUrl } from '../../../lib/events'
+import { useI18n } from '../../../lib/i18n'
 import { NOTES } from '../../../lib/notes'
 import type { Lobby as LobbyData } from '../../../lib/types'
 
-export function participantUrl(lang?: Lang) {
-  const base = (import.meta.env.VITE_PUBLIC_URL as string | undefined) || `${window.location.origin}${window.location.pathname}`
-  if (!lang) return base
-  const url = new URL(base)
-  url.searchParams.set('lang', lang)
-  return url.toString()
-}
-
-export function Lobby({ lobby }: { lobby: LobbyData | null }) {
+export function Lobby({ lobby, eventCode }: { lobby: LobbyData | null; eventCode: string }) {
   const { t, lang } = useI18n()
-  const url = participantUrl(lang)
+  const url = joinUrl(eventCode, lang)
   const count = lobby?.count ?? 0
   return (
     <div className="grid h-full grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] items-center gap-14 px-16">
@@ -24,7 +17,8 @@ export function Lobby({ lobby }: { lobby: LobbyData | null }) {
             <QRCodeSVG value={url} size={340} bgColor="#ffffff" fgColor="#05040b" level="M" />
           </div>
         </div>
-        <p className="font-mono text-sm text-white/60">{participantUrl().replace(/^https?:\/\//, '')}</p>
+        <p className="font-mono text-sm text-white/60">{joinUrl(eventCode).replace(/^https?:\/\//, '').replace(/#.*$/, '')}
+          <span className="ml-3 text-white">{eventCode}</span></p>
       </motion.div>
 
       <div className="space-y-10">

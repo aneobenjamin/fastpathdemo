@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../../lib/api'
+import { ApiError, api, type PresenterApi } from '../../lib/api'
 import type { Health, Job, Lobby, StageState } from '../../lib/types'
 
-export function useStageData() {
+/** `onDenied` runs when the server stops accepting the Presenter code (so the Stage can ask for it again). */
+export function useStageData(presenter: PresenterApi, onDenied: () => void) {
   const [health, setHealth] = useState<Health | null>(null)
   const [online, setOnline] = useState(true)
   const [state, setState] = useState<StageState | null>(null)
@@ -12,13 +13,15 @@ export function useStageData() {
 
   const refresh = useCallback(async () => {
     try {
-      const s = await api.state()
+      const s = await presenter.state()
       setState(s)
-      setJob(s.job)
-    } catch {
-      setOnline(false)
+      setJob((current) => (current?.status === 'running' ? current : s.job))
+      setOnline(true)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) onDenied()
+      else setOnline(false)
     }
-  }, [])
+  }, [presenter, onDenied])
 
   useEffect(() => {
     const tick = () =>
@@ -36,11 +39,15 @@ export function useStageData() {
   }, [refresh])
 
   useEffect(() => {
-    const tick = () => api.lobby().then(setLobby).catch(() => undefined)
+    const tick = () =>
+      presenter
+        .lobby()
+        .then(setLobby)
+        .catch((e) => e instanceof ApiError && e.status === 403 && onDenied())
     tick()
     const id = window.setInterval(tick, 2000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [presenter, onDenied])
 
   useEffect(() => {
     if (job?.status !== 'running') return
