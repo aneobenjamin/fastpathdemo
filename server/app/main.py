@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import ask as ask_module
@@ -15,6 +17,7 @@ from .config import Settings, configure, load_settings, settings
 from .fastpath_aga import aga
 from .policy import PolicyRouter, include
 from .routes_events import router as events_router
+from .routes_performances import router as performances_router
 
 # The old global routes. Each one leaves this router (and the `legacy` policy) when it becomes Event-aware.
 router = PolicyRouter()
@@ -167,7 +170,13 @@ def create_app(config: Settings | None = None) -> FastAPI:
     configure(config if config is not None else load_settings())
 
     app = FastAPI(title="FastPath Music", lifespan=_lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"])
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request: Request, exc: RequestValidationError):
+        # The default answer echoes the rejected value, which breaks on NaN and returns user text. Say where, not what.
+        problems = [{"where": ".".join(str(part) for part in e["loc"][1:]), "type": e["type"]} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": "i18n:invalid_input", "problems": problems})
 
     @app.middleware("http")
     async def private_network_access(request: Request, call_next):
@@ -177,5 +186,6 @@ def create_app(config: Settings | None = None) -> FastAPI:
         return response
 
     include(app, events_router)
+    include(app, performances_router)
     include(app, router)
     return app

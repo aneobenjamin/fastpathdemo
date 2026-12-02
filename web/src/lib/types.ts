@@ -148,3 +148,21 @@ export type AskResult = {
   rows: Record<string, unknown>[]
   answer: string
 }
+
+/** What a Participant sees about their own Performance. */
+export type MyResult = {
+  profileTitle: string | null
+  profileText: string | null
+  profileTitle_en: string | null
+  profileText_en: string | null
+  originality: number | null
+  tribeName: string | null
+  tribeDescription: string | null
+  tribeName_en: string | null
+  tribeDescription_en: string | null
+  tribeId: string | null
+  soulmate: string | null
+  soulmateIsBot: boolean | null
+  score: number | null
+  notesPerSecond: number | null
+}

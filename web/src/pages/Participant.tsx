@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Aurora } from '../components/Aurora'
 import { ChainPreview } from '../components/ChainPreview'
 import { Keyboard } from '../components/Keyboard'
@@ -9,19 +9,78 @@ import { Button, Chip, Logo, Neo4jLogo, PlayIcon, Spinner } from '../components/
 import { Visualizer } from '../components/Visualizer'
 import { playNote, unlockAudio } from '../lib/audio'
 import { botName, useI18n } from '../lib/i18n'
-import { fetchMyResult, submitPerformance, type MyResult } from '../lib/neo4j'
+import { ApiError, api, type PublicEvent } from '../lib/api'
 import { MAX_DURATION_MS, MIN_NOTES, tribeColor, type NoteEvent } from '../lib/notes'
+import type { MyResult } from '../lib/types'
 import { usePlayback } from '../lib/usePlayback'
 
 type Step = 'intro' | 'play' | 'waiting' | 'reveal'
 
-const store = {
-  get: (k: string) => localStorage.getItem(`fpm.${k}`),
-  set: (k: string, v: string) => localStorage.setItem(`fpm.${k}`, v),
-  clear: () => ['perfId', 'notes'].forEach((k) => localStorage.removeItem(`fpm.${k}`)),
+/** The name is shared by every Event on this phone; the Performance and its notes belong to one Event. */
+const makeStore = (eventCode: string) => {
+  const key = (k: string) => (k === 'name' ? 'fpm.name' : `fpm.${eventCode}.${k}`)
+  return {
+    get: (k: string) => localStorage.getItem(key(k)),
+    set: (k: string, v: string) => localStorage.setItem(key(k), v),
+    clear: () => ['perfId', 'notes'].forEach((k) => localStorage.removeItem(key(k))),
+  }
 }
 
-export function Participant() {
+type EventState = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; event: PublicEvent }
+
+/** The page the audience opens from the QR code (#/e/<EVENT CODE>). It checks the Event before anything else. */
+export function Participant({ eventCode }: { eventCode: string }) {
+  const { t } = useI18n()
+  const [state, setState] = useState<EventState>({ kind: 'loading' })
+  const hasPerformance = makeStore(eventCode).get('perfId') !== null
+
+  useEffect(() => {
+    let alive = true
+    let retry = 0
+    const load = () =>
+      api
+        .getEvent(eventCode)
+        .then((event) => alive && setState({ kind: 'ready', event }))
+        .catch((e) => {
+          if (!alive) return
+          if (e instanceof ApiError && e.status === 404) setState({ kind: 'missing' })
+          else retry = window.setTimeout(load, 3000) // the server may be waking up or the phone offline: keep trying
+        })
+    load()
+    return () => {
+      alive = false
+      window.clearTimeout(retry)
+    }
+  }, [eventCode])
+
+  if (state.kind === 'missing') return <Notice title={t('p.eventMissingTitle')} text={t('p.eventMissingText')} />
+  if (state.kind === 'ready' && state.event.status === 'closed' && !hasPerformance) {
+    return <Notice title={t('p.eventClosedTitle')} text={t('p.eventClosedText')} />
+  }
+  if (state.kind === 'loading') return <Notice title={t('p.loadingEvent')} busy />
+  return <Playing eventCode={eventCode} />
+}
+
+/** A full-screen message: used when there is nothing for the Participant to do. */
+export function Notice({ title, text, busy, children }: { title: string; text?: string; busy?: boolean; children?: React.ReactNode }) {
+  return (
+    <div className="relative flex min-h-dvh flex-col overflow-hidden">
+      <Aurora intensity={0.7} />
+      <div className="relative z-10 flex min-h-dvh flex-col justify-between px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-[max(env(safe-area-inset-top),16px)]">
+        <Brand />
+        <div className="space-y-4 py-10">
+          {busy && <Spinner />}
+          <h1 className="font-display text-4xl font-bold leading-tight tracking-tight">{title}</h1>
+          {text && <p className="max-w-sm text-base leading-relaxed text-white/65">{text}</p>}
+        </div>
+        <div>{children}</div>
+      </div>
+    </div>
+  )
+}
+
+function Playing({ eventCode }: { eventCode: string }) {
+  const store = useMemo(() => makeStore(eventCode), [eventCode])
   const [name, setName] = useState(store.get('name') ?? '')
   const [perfId, setPerfId] = useState(store.get('perfId'))
   const [step, setStep] = useState<Step>(perfId ? 'waiting' : 'intro')
@@ -47,7 +106,7 @@ export function Participant() {
     let alive = true
     const poll = async () => {
       try {
-        const r = await fetchMyResult(perfId)
+        const r = await api.myResult(eventCode, perfId)
         if (!alive) return
         if (r === null) {
           store.clear()
@@ -67,7 +126,7 @@ export function Participant() {
       alive = false
       window.clearInterval(id)
     }
-  }, [step, perfId])
+  }, [step, perfId, eventCode, store])
 
   const again = () => {
     store.clear()
@@ -89,7 +148,7 @@ export function Participant() {
           )}
           {step === 'play' && (
             <Screen key="play">
-              <Recorder name={name} onSubmitted={submitted} />
+              <Recorder eventCode={eventCode} name={name} onSubmitted={submitted} />
             </Screen>
           )}
           {step === 'waiting' && (
@@ -168,6 +227,7 @@ function Intro({ name, setName, onStart }: { name: string; setName: (v: string) 
           className="glass w-full rounded-2xl px-5 py-4 font-display text-xl outline-none placeholder:text-white/25 focus:border-white/30"
           autoComplete="off"
         />
+        <p className="text-xs leading-relaxed text-white/45">{t('p.nameHint')}</p>
         <Button size="lg" className="w-full" disabled={!ok} onClick={onStart}>
           {t('p.enter')}
         </Button>
@@ -176,7 +236,7 @@ function Intro({ name, setName, onStart }: { name: string; setName: (v: string) 
   )
 }
 
-function Recorder({ name, onSubmitted }: { name: string; onSubmitted: (id: string, notes: NoteEvent[]) => void }) {
+function Recorder({ eventCode, name, onSubmitted }: { eventCode: string; name: string; onSubmitted: (id: string, notes: NoteEvent[]) => void }) {
   const { t, err } = useI18n()
   const [notes, setNotes] = useState<NoteEvent[]>([])
   const [elapsed, setElapsed] = useState(0)
@@ -226,7 +286,7 @@ function Recorder({ name, onSubmitted }: { name: string; onSubmitted: (id: strin
     setSending(true)
     setError(null)
     try {
-      const id = await submitPerformance(name, notes)
+      const { id } = await api.sendPerformance(eventCode, name.trim(), notes)
       onSubmitted(id, notes)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'i18n:send_failed')

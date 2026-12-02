@@ -13,7 +13,6 @@
     "@neo4j-nvl/base": "^2.0.0",
     "@neo4j-nvl/react": "^2.0.0",
     "framer-motion": "^14.4.0",
-    "neo4j-driver": "^6.2.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

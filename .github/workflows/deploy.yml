@@ -1,6 +1,6 @@
 name: Deploy GitHub Pages
 
-# Manual only: the build still embeds VITE_NEO4J_* in the public bundle.
+# Manual only. The bundle holds no credentials (it only calls the API); publishing by version is ticket 16.
 on:
   workflow_dispatch:
 
@@ -29,9 +29,6 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_NEO4J_URI: ${{ secrets.VITE_NEO4J_URI }}
-          VITE_NEO4J_USER: ${{ secrets.VITE_NEO4J_USER }}
-          VITE_NEO4J_PASSWORD: ${{ secrets.VITE_NEO4J_PASSWORD }}
           VITE_API_URL: ${{ vars.VITE_API_URL || 'http://localhost:8000' }}
       - uses: actions/upload-pages-artifact@v3
         with:

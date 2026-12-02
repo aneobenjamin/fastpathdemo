@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
-from app import graph, pipeline
+from app import graph, pipeline, ratelimit
 from app.config import Settings, configure
 from app.main import create_app
 
@@ -26,6 +26,7 @@ TEST_URI = os.getenv("NEO4J_TEST_URI", "bolt://localhost:7687")
 TEST_USER = os.getenv("NEO4J_TEST_USER", "neo4j")
 TEST_PASSWORD = os.getenv("NEO4J_TEST_PASSWORD", "testpassword")
 
+PAGES_ORIGIN = "https://aneobenjamin.github.io"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -44,6 +45,10 @@ def make_settings(**overrides) -> Settings:
         aura_instance_id=None,
         openai_api_key=None,
         openai_base_url=None,
+        cors_origins=(PAGES_ORIGIN,),
+        rate_limit_writes_per_min=300,
+        rate_limit_reads_per_min=3000,
+        max_performances_per_event=300,
     )
     values.update(overrides)
     return Settings(**values)
@@ -90,6 +95,7 @@ def client(settings: Settings):
         driver.execute_query("MATCH (n) DETACH DELETE n")
     pipeline.job.update(status="idle", step=None, done=[])
     pipeline._cache.clear()
+    ratelimit.reset()
     with TestClient(create_app(settings)) as api:
         yield api
     graph.close()

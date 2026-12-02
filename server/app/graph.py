@@ -239,6 +239,7 @@ def is_event_id(value: object) -> bool:
 
 CREATE_EVENT_PERFORMANCE = """
 MATCH (ev:Event {id: $eventId})
+SET ev.lastActivityAt = datetime()
 CREATE (p:Performance {
   id: $id, eventId: $eventId, name: $name, createdAt: datetime(), durationMs: $durationMs,
   noteCount: size($notes), obsTime: $obsTime,
@@ -335,3 +336,20 @@ class EventScope:
             archetype=archetype,
         )
         return perf_id if rows else None
+
+    def my_result(self, performance_id: str) -> dict | None:
+        """What one Participant sees about their own Performance. None when it is not in this Event."""
+        rows = self.run(
+            """
+            MATCH (p:Performance {id: $id, eventId: $eventId})
+            OPTIONAL MATCH (p)-[:IN_TRIBE {mode: 'full'}]->(t:Tribe)
+            OPTIONAL MATCH (p)-[s:SIMILAR_TO {mode: 'full', rank: 1}]->(m:Performance)
+            RETURN p.profileTitle AS profileTitle, p.profileText AS profileText,
+                   p.profileTitle_en AS profileTitle_en, p.profileText_en AS profileText_en, p.originality AS originality,
+                   p.notesPerSecond AS notesPerSecond, t.name AS tribeName, t.description AS tribeDescription,
+                   t.name_en AS tribeName_en, t.description_en AS tribeDescription_en, t.id AS tribeId,
+                   m.name AS soulmate, m.isBot AS soulmateIsBot, s.score AS score
+            """,
+            id=performance_id,
+        )
+        return rows[0] if rows else None
