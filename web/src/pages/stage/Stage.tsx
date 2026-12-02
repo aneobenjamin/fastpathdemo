@@ -108,6 +108,12 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
           </div>
         )}
 
+        {data.job?.llmLimited && (
+          <div role="status" className="mx-10 mb-4 rounded-2xl bg-[#FFD23F]/12 px-5 py-2 text-center text-sm text-[#FFD23F] ring-1 ring-[#FFD23F]/40">
+            {t('stage.llmLimited')}
+          </div>
+        )}
+
         {!data.online && (
           <div className="mx-10 mb-4 rounded-2xl bg-[#FF3D71]/15 px-5 py-3 text-sm text-[#FF9AB3] ring-1 ring-[#FF3D71]/40">
             {t('stage.offlineA')} <span className="font-mono">{API_URL}</span>. {t('stage.offlineB')} <span className="font-mono">uvicorn app.main:app</span> {t('stage.offlineC')}

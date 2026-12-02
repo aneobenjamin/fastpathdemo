@@ -7,6 +7,7 @@ call), so the tests prove which nodes it would send. What is fake: Aura itself, 
 from __future__ import annotations
 
 import threading
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import numpy as np
@@ -91,6 +92,7 @@ class FakeAura:
         self._leaving: dict[str, int] = {}
         self._delete_polls = delete_polls
         self.never_deletes = False
+        self.created: dict[str, datetime] = {}
         self.lock = threading.Lock()
 
     def gds_hook(self, gds: FakeGds, where: str) -> None:
@@ -105,7 +107,7 @@ class FakeAura:
                 if self._leaving[name] <= 0 and not self.never_deletes:
                     del self._leaving[name]
                     self.status.pop(name, None)
-            return [SimpleNamespace(name=n, status=s.upper()) for n, s in self.status.items()]
+            return [SimpleNamespace(name=n, status=s.upper(), created_at=self.created.get(n)) for n, s in self.status.items()]
 
     def get_or_create(self, **kwargs):
         with self.lock:
@@ -115,6 +117,7 @@ class FakeAura:
                 raise self.create_failures.pop(0)
             name = kwargs["session_name"]
             self.status[name] = "ready"
+            self.created.setdefault(name, datetime.now(timezone.utc))
             self.gds.setdefault(name, FakeGds(self, name))
             return self.gds[name]
 

@@ -66,6 +66,10 @@ class Settings:
     rate_limit_writes_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_WRITES_PER_MIN", 300))
     rate_limit_reads_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_READS_PER_MIN", 3000))
     max_performances_per_event: int = field(default_factory=lambda: _int("MAX_PERFORMANCES_PER_EVENT", 300))
+    # Events that may be created in any rolling 24 hours, all Presenters together.
+    max_events_per_day: int = field(default_factory=lambda: _int("MAX_EVENTS_PER_DAY", 10))
+    # Calls to the language model per Event, for good. Past it the texts are the rule-based ones.
+    max_llm_calls_per_event: int = field(default_factory=lambda: _int("MAX_LLM_CALLS_PER_EVENT", 200))
     # An Event nobody touched for this long is deleted (lazily, when somebody creates a new Event).
     event_retention_days: int = field(default_factory=lambda: _int("EVENT_RETENTION_DAYS", 90))
     # One cleanup deletes at most this many Events, in transactions of this many nodes, so creating an Event stays quick.
@@ -87,6 +91,10 @@ class Settings:
     # Aura bills a session while it lives (10-minute minimum). The Pro ceiling is 7 days, Free 30 minutes:
     # 30 minutes fits both and covers a rehearsal; an Event that needs longer simply recreates it.
     session_ttl_minutes: int = field(default_factory=lambda: _int("GDS_SESSION_TTL_MIN", 30))
+    # An AGA session lives at most this long, however busy it is (the idle limit is GDS_SESSION_TTL_MIN).
+    aga_max_total_minutes: int = field(default_factory=lambda: _int("AGA_MAX_TOTAL_MINUTES", 240))
+    # How often the server looks for sessions past their idle or total time.
+    aga_sweep_seconds: int = field(default_factory=lambda: _int("AGA_SWEEP_SECONDS", 60))
     # Most sessions alive at once across all Events (each one costs money by the minute).
     max_aga_sessions: int = field(default_factory=lambda: _int("MAX_AGA_SESSIONS", 3))
     # VPNs like Cloudflare WARP can take ~45 s to open the first Arrow (gRPC) connection to the session.

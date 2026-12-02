@@ -53,7 +53,7 @@ _jobs: dict[str, dict] = {}
 
 
 def _fresh() -> dict:
-    return {"status": "idle", "step": None, "done": [], "steps": [{"id": s, "label": label} for s, label in STEPS]}
+    return {"status": "idle", "step": None, "done": [], "llmLimited": False, "steps": [{"id": s, "label": label} for s, label in STEPS]}
 
 
 def get(event_code: str) -> dict:
@@ -85,6 +85,7 @@ def start(code: str, *, background: bool = True) -> dict:
         "llm": llm.enabled(),
         "backend": settings.backend,
         "simulated": settings.backend == "local",
+        "llmLimited": False,
     }
     with _lock:
         if _jobs.get(event_code, {}).get("status") == "running":
@@ -151,6 +152,7 @@ def _execute(scope: EventScope, job: dict) -> None:
     originality = analytics.originality(ids, results["full"]["similar"])
 
     _step(job, "llm")
+    budget = llm.Budget(scope, settings.max_llm_calls_per_event)
     tribes: list[dict] = []
     for mode in MODES:
         labels = results[mode]["labels"]
@@ -161,7 +163,7 @@ def _execute(scope: EventScope, job: dict) -> None:
                 {"id": tribe_id(scope.event_id, mode, index), "mode": mode, "index": index, "memberIds": members,
                  "facts": tribe_facts([facts[m] for m in members])}
             )
-        names = llm.name_tribes(mode_tribes)
+        names = llm.name_tribes(mode_tribes, budget)
         for t in mode_tribes:
             t.update(names[t["id"]])
         tribes.extend(mode_tribes)
@@ -183,7 +185,8 @@ def _execute(scope: EventScope, job: dict) -> None:
                 i18n.display_name(mate, "en") if not mate.get("isBot") else f"the echo bot {i18n.display_name(mate, 'en')}"
             ),
         })
-    profiles = llm.profiles(people) if people else {}
+    profiles = llm.profiles(people, budget) if people else {}
+    _update(job, llmLimited=budget.exhausted)
 
     _step(job, "write")
     now = int(time.time() * 1000)

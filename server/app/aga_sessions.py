@@ -13,8 +13,10 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from . import graph
@@ -121,6 +123,8 @@ class _Entry:
     status: str = "idle"  # idle | starting | ready | error
     error: str | None = None
     checked_at: float = 0.0
+    last_used: float = 0.0
+    in_use: int = 0  # runs holding the session right now: the sweeper never ends it under them
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -131,7 +135,10 @@ class AgaSessions:
         *,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
+        self._wall = wall
+        self._stop = threading.Event()
         self._injected = client_factory is not None
         self._client_factory = client_factory or self._real_client
         self._client_cache = None
@@ -198,6 +205,7 @@ class AgaSessions:
             "active": self.active_count(),
             "limit": settings.max_aga_sessions,
             "ttlMinutes": settings.session_ttl_minutes,
+            "maxTotalMinutes": settings.aga_max_total_minutes,
         }
 
     def active_count(self) -> int:
@@ -245,6 +253,7 @@ class AgaSessions:
         with entry.lock:
             if entry.gds is not None:
                 if self._alive(event_id, entry):
+                    entry.last_used = self._clock()
                     return entry.gds
                 log.warning("AGA session %s is gone; creating another", name)
                 self._forget(entry)
@@ -258,7 +267,21 @@ class AgaSessions:
             entry.status = "ready"
             entry.error = None
             entry.checked_at = self._clock()
+            entry.last_used = entry.checked_at
             return entry.gds
+
+    @contextmanager
+    def lease(self, event_id: str) -> Iterator[Any]:
+        """The session of this Event for the length of a run. While leased it is never ended by the sweeper."""
+        entry = self._entry(event_id)
+        with self._table:
+            entry.in_use += 1
+        try:
+            yield self.get_or_create(event_id)
+        finally:
+            with self._table:
+                entry.in_use -= 1
+            entry.last_used = self._clock()
 
     def _reserve(self, event_id: str, entry: _Entry, name: str) -> None:
         """Counts the sessions of other Events and, if there is room, marks this one as starting (atomically)."""
@@ -371,6 +394,69 @@ class AgaSessions:
                 return False
             finally:
                 self._forget(entry)
+
+    # --- cost guard: idle and total time -----------------------------------------------------------
+
+    def sweep(self) -> list[str]:
+        """Ends the sessions past their idle time (GDS_SESSION_TTL_MIN) or total time (AGA_MAX_TOTAL_MINUTES).
+
+        Aura also expires idle sessions by itself; this is our own limit, so it holds even if Aura's differs, and it
+        is the only thing that enforces the total time. A session being used by a run is left alone until it finishes.
+        Returns the Event ids whose session it ended.
+        """
+        ended: list[str] = []
+        prefix = f"{settings.session_name}-"
+        total = timedelta(minutes=settings.aga_max_total_minutes)
+        try:
+            infos = [i for i in self._client().list() if i.name.startswith(prefix) and i.status.lower() not in _GONE]
+        except Exception as exc:
+            log.warning("Sweep could not list the Aura sessions: %s", type(exc).__name__)
+            infos = []
+        for info in infos:
+            event_id = info.name[len(prefix):].upper()
+            created = getattr(info, "created_at", None)
+            if not graph.is_event_id(event_id) or created is None:
+                continue
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if self._wall() - created > total and not self._busy(event_id):
+                log.warning("AGA session of Event %s passed its total time; ending it", event_id)
+                self.release(event_id)
+                ended.append(event_id)
+        idle = settings.session_ttl_minutes * 60
+        with self._table:
+            idle_events = [
+                eid for eid, e in self._entries.items()
+                if e.gds is not None and e.in_use == 0 and self._clock() - e.last_used > idle and eid not in ended
+            ]
+        for event_id in idle_events:
+            log.warning("AGA session of Event %s was idle too long; ending it", event_id)
+            self.release(event_id)
+            ended.append(event_id)
+        return ended
+
+    def _busy(self, event_id: str) -> bool:
+        with self._table:
+            entry = self._entries.get(event_id)
+            return entry is not None and entry.in_use > 0
+
+    def start_janitor(self) -> threading.Thread:
+        """Runs `sweep` every AGA_SWEEP_SECONDS until `stop_janitor`."""
+        self._stop.clear()
+
+        def loop() -> None:
+            while not self._stop.wait(settings.aga_sweep_seconds):
+                try:
+                    self.sweep()
+                except Exception:
+                    log.exception("AGA sweep failed")
+
+        thread = threading.Thread(target=loop, daemon=True, name="aga-janitor")
+        thread.start()
+        return thread
+
+    def stop_janitor(self) -> None:
+        self._stop.set()
 
     def reset(self) -> None:
         """Test hook: forget everything this process knows."""

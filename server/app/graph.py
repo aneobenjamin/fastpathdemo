@@ -214,6 +214,13 @@ def expired_event_ids(days: int, limit: int) -> list[str]:
     return [r["id"] for r in rows if is_event_id(r["id"])]
 
 
+def events_created_since(hours: int) -> int:
+    """How many Events (any Presenter) were created in the last `hours` hours. Used by the daily creation limit."""
+    return run(
+        "MATCH (e:Event) WHERE e.createdAt > datetime() - duration({hours: $hours}) RETURN count(e) AS n", hours=hours
+    )[0]["n"]
+
+
 class EventScope:
     """The only door to an Event's data."""
 
@@ -296,6 +303,18 @@ class EventScope:
                 if rows[0]["deleted"] == 0:
                     break
         self.run("MATCH (e:Event {id: $eventId}) DETACH DELETE e")
+
+    def spend_llm_call(self, limit: int) -> bool:
+        """Counts one language-model call against this Event, atomically. False when the Event used up its calls."""
+        rows = self.run(
+            """
+            MATCH (e:Event {id: $eventId}) WHERE coalesce(e.llmCalls, 0) < $limit
+            SET e.llmCalls = coalesce(e.llmCalls, 0) + 1
+            RETURN e.llmCalls AS calls
+            """,
+            limit=limit,
+        )
+        return bool(rows)
 
     def touch(self) -> None:
         self.run("MATCH (e:Event {id: $eventId}) SET e.lastActivityAt = datetime()")

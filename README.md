@@ -43,6 +43,8 @@ Com o [Setup](#setup) feito uma vez, a apresentação se resume a:
 
 O selo "Simulação NumPy, não é o FastPath da Neo4j" no palco indica que a rodada usa a reimplementação em NumPy (`FASTPATH_BACKEND=local`). Com `FASTPATH_BACKEND=aga` cada Event usa a sua própria sessão AGA. Se ela falhar, a rodada mostra o motivo real no palco, em vez de cair no NumPy.
 
+Os limites que protegem a conta (Events por dia, melodias por Event, sessões AGA, tempo ocioso e total, chamadas de IA) ficam todos em [docs/limits.md](docs/limits.md), com o pior caso estimado.
+
 ## Setup
 
 ### 1. Aura
