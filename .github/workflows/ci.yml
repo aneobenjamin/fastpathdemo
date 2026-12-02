@@ -21,17 +21,13 @@ jobs:
         working-directory: server
     services:
       # Throwaway database for the tests. The password is a fixed test value, not a secret.
+      # No Docker health check: the test fixture waits for the database (a slow runner starts Neo4j in over a minute).
       neo4j:
         image: neo4j:5.26-community
         ports:
           - 7687:7687
         env:
           NEO4J_AUTH: neo4j/testpassword
-        options: >-
-          --health-cmd "cypher-shell -u neo4j -p testpassword 'RETURN 1'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

@@ -11,6 +11,7 @@ Set REQUIRE_NEO4J=1 (CI does) to fail instead of skip when the database is unrea
 from __future__ import annotations
 
 import os
+import time
 from urllib.parse import urlparse
 
 import pytest
@@ -48,17 +49,31 @@ def make_settings(**overrides) -> Settings:
     return Settings(**values)
 
 
+def _wait_for_neo4j(seconds: float) -> Exception | None:
+    """Tries to connect until it works or the time is up. Returns the last error, or None when it connected."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            with GraphDatabase.driver(TEST_URI, auth=(TEST_USER, TEST_PASSWORD)) as driver:
+                driver.verify_connectivity()
+            return None
+        except Exception as exc:
+            if time.monotonic() >= deadline:
+                return exc
+            time.sleep(3)
+
+
 @pytest.fixture(scope="session")
 def neo4j_ready() -> None:
     host = urlparse(TEST_URI).hostname
     if host not in LOCAL_HOSTS:
         pytest.exit(f"NEO4J_TEST_URI must point to localhost (the tests wipe the database); got host {host!r}", 2)
-    try:
-        with GraphDatabase.driver(TEST_URI, auth=(TEST_USER, TEST_PASSWORD)) as driver:
-            driver.verify_connectivity()
-    except Exception as exc:
-        message = f"No local Neo4j at {TEST_URI} ({type(exc).__name__}). See the README, section 'Testes'."
-        if os.getenv("REQUIRE_NEO4J") == "1":
+    required = os.getenv("REQUIRE_NEO4J") == "1"
+    # CI starts the database in parallel with the job and may need a minute or two; locally we do not wait.
+    error = _wait_for_neo4j(180 if required else 0)
+    if error is not None:
+        message = f"No local Neo4j at {TEST_URI} ({type(error).__name__}). See the README, section 'Testes'."
+        if required:
             pytest.fail(message, pytrace=False)
         pytest.skip(message)
 
