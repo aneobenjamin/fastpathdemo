@@ -46,7 +46,8 @@ def test_what_deletes_or_seeds_data_is_never_public_or_legacy(client):
                          ("POST", "/api/events/{code}/seed"), ("POST", "/api/events/{code}/reset"),
                          ("POST", "/api/events/{code}/run"), ("GET", "/api/events/{code}/job"),
                          ("GET", "/api/events/{code}/session"), ("POST", "/api/events/{code}/session/warmup"),
-                         ("DELETE", "/api/events/{code}/session")]:
+                         ("DELETE", "/api/events/{code}/session"),
+                         ("POST", "/api/events/{code}/close"), ("POST", "/api/events/{code}/reopen")]:
         assert policies[(method, path)] == "presenter"
     assert ("POST", "/api/seed") not in policies and ("POST", "/api/reset") not in policies
 

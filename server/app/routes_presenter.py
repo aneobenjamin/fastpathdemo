@@ -5,11 +5,21 @@ from __future__ import annotations
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from . import aga_sessions, runs, stage
+from . import aga_sessions, lifecycle, runs, stage
 from .config import settings
 from .policy import PolicyRouter
 
 router = PolicyRouter(prefix="/api/events/{code}")
+
+
+def _open(code: str) -> None:
+    """A closed Event does not seed, run or warm up (reopen it first); the Presenter still reads it."""
+    try:
+        lifecycle.require_open(code)
+    except lifecycle.EventMissing:
+        raise HTTPException(404, "i18n:event_not_found")
+    except lifecycle.EventClosed:
+        raise HTTPException(409, "i18n:event_closed")
 
 
 @router.get("/lobby", policy="presenter")
@@ -28,6 +38,7 @@ class SeedBody(BaseModel):
 
 @router.post("/seed", policy="presenter")
 def seed(code: str, body: SeedBody) -> dict:
+    _open(code)
     try:
         return stage.seed(code, body.perArchetype)
     except stage.TooManyPerformances:
@@ -40,12 +51,14 @@ class ResetBody(BaseModel):
 
 @router.post("/reset", policy="presenter")
 def reset(code: str, body: ResetBody) -> dict:
+    _open(code)
     return stage.reset(code, body.keepBots)
 
 
 @router.post("/run", policy="presenter")
 def run(code: str) -> dict:
     """Starts a FastPath run for this Event. One at a time per Event."""
+    _open(code)
     try:
         return runs.start(code)
     except runs.RunInProgress:
@@ -73,6 +86,7 @@ def session(code: str) -> dict:
 def warmup(code: str) -> dict:
     """Starts this Event's AGA session in the background, so the first run does not wait for it."""
     code = _known(code)
+    _open(code)
     if settings.backend != "aga":
         return {"status": "not-used"}
     if not aga_sessions.sessions.configured:

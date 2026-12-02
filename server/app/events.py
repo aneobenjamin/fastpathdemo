@@ -111,7 +111,8 @@ def get_public(code: str) -> dict | None:
     if event_code is None:
         return None
     event = EventScope(event_code).get()
-    if event is None:
+    # An expired Event answers like one that never existed: the response does not say which Events used to exist.
+    if event is None or event["expired"]:
         return None
     return {
         "code": event["id"],

@@ -74,6 +74,8 @@ export function presenterApi(eventCode: string, presenterCode: string) {
     job: () => get<Job>('/job'),
     seed: (perArchetype = 6) => send<{ bots: number }>('/seed', { perArchetype }),
     reset: (keepBots = true) => send<{ removed: number }>('/reset', { keepBots }),
+    close: () => send<{ status: string }>('/close', {}),
+    reopen: () => send<{ status: string }>('/reopen', {}),
     session: () => get<AgaSession>('/session'),
     warmup: () => send<{ status: string }>('/session/warmup', {}),
     endSession: () => call<{ deleted: boolean }>(`${base}/session`, { method: 'DELETE', headers }),

@@ -203,6 +203,17 @@ RETURN p.id AS id
 """
 
 
+def expired_event_ids(days: int, limit: int) -> list[str]:
+    """Ids of Events nobody touched for `days` days, oldest first. The one query that looks across Events (the cleanup)."""
+    rows = run(
+        "MATCH (e:Event) WHERE coalesce(e.lastActivityAt, e.createdAt) < datetime() - duration({days: $days}) "
+        "RETURN e.id AS id ORDER BY coalesce(e.lastActivityAt, e.createdAt) LIMIT $limit",
+        days=days,
+        limit=limit,
+    )
+    return [r["id"] for r in rows if is_event_id(r["id"])]
+
+
 class EventScope:
     """The only door to an Event's data."""
 
@@ -232,19 +243,59 @@ class EventScope:
         return True
 
     def get(self) -> dict | None:
+        """The Event, with `expired` true when nobody touched it for the retention period (it is about to be purged)."""
         rows = self.run(
             """
             MATCH (e:Event {id: $eventId})
             OPTIONAL MATCH (p:Performance {eventId: $eventId}) WHERE NOT p.isBot AND NOT p.isGenerated
             RETURN e {.id, .title, .status, createdAt: toString(e.createdAt), lastActivityAt: toString(e.lastActivityAt)} AS event,
+                   coalesce(e.lastActivityAt, e.createdAt) < datetime() - duration({days: $days}) AS expired,
                    count(p) AS performances
-            """
+            """,
+            days=settings.event_retention_days,
         )
-        return {**rows[0]["event"], "performances": rows[0]["performances"]} if rows else None
+        return {**rows[0]["event"], "performances": rows[0]["performances"], "expired": rows[0]["expired"]} if rows else None
 
     def presenter_hash(self) -> str | None:
-        rows = self.run("MATCH (e:Event {id: $eventId}) RETURN e.presenterHash AS hash")
+        """The stored hash, or None when there is no such Event or it expired (an expired Event cannot be opened or reopened)."""
+        rows = self.run(
+            "MATCH (e:Event {id: $eventId}) "
+            "WHERE coalesce(e.lastActivityAt, e.createdAt) >= datetime() - duration({days: $days}) "
+            "RETURN e.presenterHash AS hash",
+            days=settings.event_retention_days,
+        )
         return rows[0]["hash"] if rows else None
+
+    def set_status(self, status: Literal["open", "closed"]) -> bool:
+        """Opens or closes the Event. Opening counts as activity. False when there is no such Event."""
+        if status not in ("open", "closed"):
+            raise ValueError(status)
+        rows = self.run(
+            """
+            MATCH (e:Event {id: $eventId})
+            SET e.status = $status,
+                e.closedAt = CASE $status WHEN 'closed' THEN datetime() ELSE null END,
+                e.lastActivityAt = CASE $status WHEN 'open' THEN datetime() ELSE e.lastActivityAt END
+            RETURN e.id AS id
+            """,
+            status=status,
+        )
+        return bool(rows)
+
+    def purge(self, batch_size: int) -> None:
+        """Deletes the Event and everything of it, in small transactions: NoteEvent, Performance, Tribe, then the Event.
+
+        Never touches `Note` (shared by all Events) and never another Event's nodes: every statement filters by $eventId.
+        """
+        for label in ("NoteEvent", "Performance", "Tribe"):
+            while True:
+                rows = self.run(
+                    f"MATCH (n:{label} {{eventId: $eventId}}) WITH n LIMIT $batch DETACH DELETE n RETURN count(*) AS deleted",
+                    batch=batch_size,
+                )
+                if rows[0]["deleted"] == 0:
+                    break
+        self.run("MATCH (e:Event {id: $eventId}) DETACH DELETE e")
 
     def touch(self) -> None:
         self.run("MATCH (e:Event {id: $eventId}) SET e.lastActivityAt = datetime()")

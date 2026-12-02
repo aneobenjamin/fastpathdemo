@@ -93,6 +93,15 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
           </div>
         </header>
 
+        {data.state?.eventStatus === 'closed' && (
+          <div role="status" className="mx-10 mb-4 flex items-center justify-between gap-4 rounded-2xl bg-[#FF3D71]/12 px-5 py-2 ring-1 ring-[#FF3D71]/40">
+            <span className="font-mono text-sm uppercase tracking-wider text-[#FF9AB3]">{t('stage.closed')}</span>
+            <Button variant="soft" onClick={() => void presenter.reopen().then(data.refresh).catch(() => undefined)}>
+              {t('stage.reopen')}
+            </Button>
+          </div>
+        )}
+
         {(data.health?.backend === 'local' || data.job?.simulated) && (
           <div role="status" className="mx-10 mb-4 rounded-2xl bg-[#FFD23F]/12 px-5 py-2 text-center font-mono text-sm uppercase tracking-wider text-[#FFD23F] ring-1 ring-[#FFD23F]/40">
             {t('stage.simulation')}
@@ -147,7 +156,7 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
       </div>
 
       <AnimatePresence>
-        {controls && <Controls onClose={() => setControls(false)} presenter={presenter} refresh={data.refresh} session={data.session} />}
+        {controls && <Controls onClose={() => setControls(false)} presenter={presenter} refresh={data.refresh} session={data.session} closed={data.state?.eventStatus === 'closed'} />}
       </AnimatePresence>
     </div>
   )
@@ -162,7 +171,7 @@ function Status({ label, ok, pending }: { label: string; ok: boolean; pending?: 
   )
 }
 
-function Controls({ onClose, presenter, refresh, session }: { onClose: () => void; presenter: PresenterApi; refresh: () => Promise<void>; session: AgaSession | null }) {
+function Controls({ onClose, presenter, refresh, session, closed }: { onClose: () => void; presenter: PresenterApi; refresh: () => Promise<void>; session: AgaSession | null; closed: boolean }) {
   const { t, err } = useI18n()
   const [msg, setMsg] = useState<string | null>(null)
   const act = (label: string, fn: () => Promise<unknown>) => async () => {
@@ -197,6 +206,13 @@ function Controls({ onClose, presenter, refresh, session }: { onClose: () => voi
       <Button variant="ghost" onClick={act(t('ctrl.clearPeopleShort'), () => presenter.reset(true))}>{t('ctrl.clearPeople')}</Button>
       <Button variant="ghost" onClick={act(t('ctrl.clearAll'), () => presenter.reset(false))}>{t('ctrl.clearAll')}</Button>
       <Button variant="ghost" onClick={act(t('ctrl.endSession'), presenter.endSession)}>{t('ctrl.endSession')}</Button>
+      {closed ? (
+        <Button variant="soft" onClick={act(t('ctrl.reopenEvent'), presenter.reopen)}>{t('ctrl.reopenEvent')}</Button>
+      ) : (
+        <Button variant="ghost" onClick={() => window.confirm(t('ctrl.closeEventConfirm')) && void act(t('ctrl.closeEvent'), presenter.close)()}>
+          {t('ctrl.closeEvent')}
+        </Button>
+      )}
       <div className="mt-auto space-y-1 font-mono text-[11px] text-white/40">
         <p>{t('ctrl.shortcuts')}</p>
         {msg && <p className="break-words text-white/60">{msg}</p>}

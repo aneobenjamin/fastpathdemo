@@ -92,6 +92,8 @@ export type Job = {
 }
 
 export type StageState = {
+  /** 'open' | 'closed'. A closed Event takes no new Performances until the Presenter reopens it. */
+  eventStatus: string | null
   performances: Performance[]
   tribes: Tribe[]
   similar: Similar[]
