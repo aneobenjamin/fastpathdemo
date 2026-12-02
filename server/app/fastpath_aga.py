@@ -12,8 +12,8 @@ from typing import Callable
 
 import numpy as np
 
-from .config import MODES, settings
 from . import db
+from .config import MODES, settings
 
 warnings.filterwarnings("ignore", message=".*preview feature.*")
 log = logging.getLogger(__name__)

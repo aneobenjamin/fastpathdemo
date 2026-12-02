@@ -7,12 +7,34 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "neo4j>=5.27",
-    "graphdatascience>=1.15",
+    # gds.fast_path exists from 2.2 on and is Preview: stay on 2.2 until a newer client is checked.
+    "graphdatascience>=2.2,<2.3",
     "numpy>=1.26",
     "scikit-learn>=1.5",
     "openai>=1.50",
     "python-dotenv>=1.0",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "ruff>=0.6",
+]
+
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+# Long lines in the Cypher strings and one-letter math names are the existing style; do not reformat for them.
+ignore = ["E501", "E741"]

@@ -32,6 +32,12 @@ LANG_RULE = {
 _client = None
 
 
+def reset() -> None:
+    """Forgets the cached client so the next call uses the current settings."""
+    global _client
+    _client = None
+
+
 def enabled() -> bool:
     return bool(settings.openai_api_key)
 

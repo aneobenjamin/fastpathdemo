@@ -2,39 +2,22 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from . import ask as ask_module
 from . import bots, db, llm, pipeline
-from .config import settings
+from .config import Settings, configure, load_settings, settings
 from .fastpath_aga import aga
 
-logging.basicConfig(level=logging.INFO)
-app = FastAPI(title="FastPath Music")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+router = APIRouter()
 
 
-@app.middleware("http")
-async def private_network_access(request: Request, call_next):
-    # Lets the GitHub Pages stage (https) call this server on localhost.
-    response = await call_next(request)
-    response.headers["Access-Control-Allow-Private-Network"] = "true"
-    return response
-
-
-@app.on_event("startup")
-def startup() -> None:
-    try:
-        db.ensure_schema()
-    except Exception as exc:
-        logging.warning("Neo4j indisponível no startup: %s", exc)
-
-
-@app.get("/api/health")
+@router.get("/api/health")
 def health() -> dict:
     try:
         db.run("RETURN 1")
@@ -52,7 +35,7 @@ def health() -> dict:
     }
 
 
-@app.post("/api/session/warmup")
+@router.post("/api/session/warmup")
 def warmup() -> dict:
     if settings.backend != "aga":
         return {"session": "not-used"}
@@ -62,27 +45,27 @@ def warmup() -> dict:
     return {"session": aga.status}
 
 
-@app.delete("/api/session")
+@router.delete("/api/session")
 def delete_session() -> dict:
     return {"deleted": aga.delete_session()}
 
 
-@app.get("/api/lobby")
+@router.get("/api/lobby")
 def lobby() -> dict:
     return db.lobby()
 
 
-@app.post("/api/run")
+@router.post("/api/run")
 def run() -> dict:
     return pipeline.start_job()
 
 
-@app.get("/api/job")
+@router.get("/api/job")
 def job() -> dict:
     return pipeline.job
 
 
-@app.get("/api/state")
+@router.get("/api/state")
 def state() -> dict:
     return pipeline.state()
 
@@ -94,7 +77,7 @@ class ExplainBody(BaseModel):
     lang: str = "pt"
 
 
-@app.post("/api/explain")
+@router.post("/api/explain")
 def explain(body: ExplainBody) -> dict:
     try:
         return pipeline.explain(body.a, body.b, body.mode, body.lang)
@@ -106,7 +89,7 @@ class ComposeBody(BaseModel):
     tribeId: str
 
 
-@app.post("/api/compose")
+@router.post("/api/compose")
 def compose(body: ComposeBody) -> dict:
     try:
         return pipeline.compose(body.tribeId)
@@ -119,12 +102,12 @@ class AskBody(BaseModel):
     lang: str = "pt"
 
 
-@app.post("/api/ask")
+@router.post("/api/ask")
 def ask(body: AskBody) -> dict:
     return ask_module.ask(body.question, body.lang)
 
 
-@app.get("/api/ask/suggestions")
+@router.get("/api/ask/suggestions")
 def suggestions(lang: str = "pt") -> list[str]:
     return ask_module.suggestions(lang)
 
@@ -133,7 +116,7 @@ class SeedBody(BaseModel):
     perArchetype: int = 6
 
 
-@app.post("/api/seed")
+@router.post("/api/seed")
 def seed(body: SeedBody) -> dict:
     db.ensure_schema()
     db.delete_performances("p.isBot")
@@ -146,7 +129,7 @@ class ResetBody(BaseModel):
     keepBots: bool = True
 
 
-@app.post("/api/reset")
+@router.post("/api/reset")
 def reset(body: ResetBody) -> dict:
     where = "NOT p.isBot" if body.keepBots else "true"
     removed = db.delete_performances(where)
@@ -158,3 +141,37 @@ def reset(body: ResetBody) -> dict:
     pipeline.job.update(status="idle", step=None, done=[])
     pipeline._cache.clear()
     return {"removed": removed}
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    try:
+        db.ensure_schema()
+    except Exception as exc:
+        logging.warning("Neo4j indisponível no startup: %s", exc)
+    yield
+    db.close()
+
+
+def create_app(config: Settings | None = None) -> FastAPI:
+    """Builds the API. The settings are read here, once, and injected; nothing is read at import time.
+
+    Tests pass their own `Settings`. Production runs `uvicorn app.main:create_app --factory`.
+    """
+    logging.basicConfig(level=logging.INFO)
+    db.close()
+    llm.reset()
+    configure(config if config is not None else load_settings())
+
+    app = FastAPI(title="FastPath Music", lifespan=_lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+    @app.middleware("http")
+    async def private_network_access(request: Request, call_next):
+        # Lets the GitHub Pages stage (https) call this server on localhost.
+        response = await call_next(request)
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+        return response
+
+    app.include_router(router)
+    return app
