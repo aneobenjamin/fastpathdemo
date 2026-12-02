@@ -66,6 +66,11 @@ class Settings:
     rate_limit_writes_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_WRITES_PER_MIN", 300))
     rate_limit_reads_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_READS_PER_MIN", 3000))
     max_performances_per_event: int = field(default_factory=lambda: _int("MAX_PERFORMANCES_PER_EVENT", 300))
+    # An Event nobody touched for this long is deleted (lazily, when somebody creates a new Event).
+    event_retention_days: int = field(default_factory=lambda: _int("EVENT_RETENTION_DAYS", 90))
+    # One cleanup deletes at most this many Events, in transactions of this many nodes, so creating an Event stays quick.
+    purge_max_events: int = field(default_factory=lambda: _int("PURGE_MAX_EVENTS", 5))
+    purge_batch_size: int = field(default_factory=lambda: _int("PURGE_BATCH_SIZE", 2000))
 
     backend: str = field(default_factory=lambda: _env("FASTPATH_BACKEND", "aga"))
     # Never fall back silently to the NumPy simulation: a failed AGA session must show its real error.

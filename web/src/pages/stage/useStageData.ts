@@ -74,7 +74,7 @@ export function useStageData(presenter: PresenterApi, onDenied: () => void) {
       setJob({ ...(await presenter.run()) })
     } catch (e) {
       // Already running (another Stage tab started it): just follow that run.
-      if (e instanceof ApiError && e.status === 409) setJob({ ...(await presenter.job()) })
+      if (e instanceof ApiError && e.status === 409 && e.message === 'i18n:run_in_progress') setJob({ ...(await presenter.job()) })
       else throw e
     }
   }, [presenter])

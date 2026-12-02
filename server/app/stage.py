@@ -41,7 +41,9 @@ def state(code: str) -> dict:
     tribes = scope.fetch_tribes()
     for t in tribes:
         t["facts"] = json.loads(t.pop("factsJson", None) or "{}")
+    event = scope.get()
     return {
+        "eventStatus": event["status"] if event else None,
         "performances": performances,
         "tribes": tribes,
         "similar": scope.fetch_similar(),

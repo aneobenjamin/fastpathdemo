@@ -19,10 +19,7 @@ from .config import (
     settings,
 )
 from .graph import EventScope
-
-
-class EventClosed(Exception):
-    pass
+from .lifecycle import EventClosed  # noqa: F401  (routes_performances reads it from here)
 
 
 class EventFull(Exception):
