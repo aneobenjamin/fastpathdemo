@@ -179,6 +179,17 @@ class AgaSessions:
         with self._table:
             return self._entries.setdefault(event_id, _Entry())
 
+    def inventory(self) -> dict:
+        """What the Aura API lists right now: our sessions (name, status, TTL when it says) and how many are not ours."""
+        prefix = f"{settings.session_name}-"
+        ours, others = [], 0
+        for info in self._client().list():
+            if info.name.startswith(prefix):
+                ours.append({"name": info.name, "status": info.status.lower(), "ttl": getattr(info, "ttl", None)})
+            else:
+                others += 1
+        return {"ours": ours, "others": others}
+
     def _remote(self) -> dict[str, str]:
         """Our sessions as the Aura API sees them: name -> lowercase status."""
         prefix = f"{settings.session_name}-"
