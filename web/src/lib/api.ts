@@ -54,8 +54,6 @@ export const api = {
     }
   },
   health: () => call<Health>('/api/health'),
-  job: () => call<Job>('/api/job'),
-  run: () => post<Job>('/api/run'),
   warmup: () => post<{ session: string }>('/api/session/warmup'),
   deleteSession: () => call<{ deleted: boolean }>('/api/session', { method: 'DELETE' }),
   explain: (a: string, b: string, mode: Mode, lang: Lang) =>
@@ -74,6 +72,8 @@ export function presenterApi(eventCode: string, presenterCode: string) {
   return {
     lobby: () => get<Lobby>('/lobby'),
     state: () => get<StageState>('/state'),
+    run: () => send<Job>('/run', {}),
+    job: () => get<Job>('/job'),
     seed: (perArchetype = 6) => send<{ bots: number }>('/seed', { perArchetype }),
     reset: (keepBots = true) => send<{ removed: number }>('/reset', { keepBots }),
   }

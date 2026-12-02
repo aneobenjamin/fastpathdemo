@@ -2,194 +2,16 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 import time
-import traceback
 
 import numpy as np
 
 from . import analytics, fastpath_local, graph, i18n, llm
 from .config import DEFAULT_THRESHOLDS, MODE_LABELS, MODES, settings, verdict
-from .facts import melody_facts, tribe_facts
+from .facts import melody_facts
 from .fastpath_aga import aga
 
 log = logging.getLogger(__name__)
-
-STEPS = [
-    ("read", "Lendo as melodias do Neo4j"),
-    ("project", "Projetando o grafo no Aura Graph Analytics"),
-    ("fastpath_full", "FastPath: notas + tempo"),
-    ("fastpath_notes", "FastPath: só notas"),
-    ("knn", "KNN: vizinhos mais próximos"),
-    ("rerank", "Rerank euclidiano, tribos e mapa"),
-    ("llm", "IA generativa: tribos e perfis"),
-    ("write", "Gravando os resultados no grafo"),
-]
-
-_job_lock = threading.Lock()
-job: dict = {"status": "idle", "step": None, "steps": [{"id": s, "label": l} for s, l in STEPS]}
-
-# In-memory copy of the last run, used to place composed melodies without recomputing the galaxy.
-_cache: dict = {}
-
-
-def _set_step(step: str) -> None:
-    job["step"] = step
-    job.setdefault("done", [])
-    if step not in job["done"]:
-        job["done"].append(step)
-
-
-def _compute_embeddings(performances: list[dict]):
-    """Returns (embeddings, knn candidates or None, backend used, warning detail or None)."""
-    if settings.backend == "aga":
-        try:
-            emb, knn = aga.run(performances, settings.knn_candidates, _set_step)
-            if emb:
-                return emb, knn, "aga", None
-            raise RuntimeError("A sessão AGA não retornou embeddings")
-        except Exception as exc:
-            log.exception("AGA falhou")
-            if not settings.fallback_local:
-                raise
-            warning = exc.__class__.__name__
-    else:
-        warning = None
-
-    emb: dict[str, dict[str, np.ndarray]] = {}
-    for mode in MODES:
-        _set_step(f"fastpath_{mode}")
-        for pid, vec in fastpath_local.embed_all(performances, settings.fastpath(mode)).items():
-            emb.setdefault(pid, {})[mode] = vec
-    _set_step("knn")
-    return emb, None, "local", warning
-
-
-def run_pipeline() -> None:
-    started = time.time()
-    _set_step("read")
-    graph.ensure_schema()
-    performances = graph.fetch_performances()
-    if len(performances) < 3:
-        raise RuntimeError("i18n:min_melodies")
-
-    embeddings, knn, backend, warning = _compute_embeddings(performances)
-    job.update(
-        backend=backend,
-        warning=f"Aura Graph Analytics indisponível ({warning}): usando FastPath local simulado" if warning else None,
-        warningKey="aga_fallback" if warning else None,
-        warningDetail=warning,
-    )
-
-    _set_step("rerank")
-    perfs = [p for p in performances if p["id"] in embeddings]
-    ids = [p["id"] for p in perfs]
-    by_id = {p["id"]: p for p in perfs}
-    facts = {p["id"]: melody_facts(p["notes"]) for p in perfs}
-
-    results: dict[str, dict] = {}
-    for mode in MODES:
-        matrix = np.vstack([embeddings[i][mode] for i in ids])
-        candidates = (knn or {}).get(mode) or analytics.cosine_candidates(ids, matrix, settings.knn_candidates)
-        similar = analytics.rerank(ids, matrix, candidates, settings.knn_top_k, settings.cosine_weight, mode)
-        labels, centroids = analytics.cluster(matrix)
-        coords = analytics.layout(matrix)
-        if mode != "full":
-            coords = analytics.align(results["full"]["coords"], coords)
-        results[mode] = {"matrix": matrix, "similar": similar, "labels": labels, "centroids": centroids, "coords": coords}
-
-    originality = analytics.originality(ids, results["full"]["similar"])
-
-    _set_step("llm")
-    tribes: list[dict] = []
-    for mode in MODES:
-        labels = results[mode]["labels"]
-        mode_tribes = []
-        for index in sorted(set(labels.tolist())):
-            members = [ids[i] for i in range(len(ids)) if labels[i] == index]
-            mode_tribes.append(
-                {"id": f"{mode}-{index}", "mode": mode, "index": index, "memberIds": members,
-                 "facts": tribe_facts([facts[m] for m in members])}
-            )
-        names = llm.name_tribes(mode_tribes)
-        for t in mode_tribes:
-            t.update(names[t["id"]])
-        tribes.extend(mode_tribes)
-    tribe_by_id = {t["id"]: t for t in tribes}
-
-    first_neighbor = {r["source"]: r["target"] for r in results["full"]["similar"] if r["rank"] == 1}
-    people = []
-    for i, pid in enumerate(ids):
-        p = by_id[pid]
-        if p.get("isBot") or p.get("isGenerated"):
-            continue
-        mate = by_id.get(first_neighbor.get(pid, ""))
-        tribe = tribe_by_id[f"full-{results['full']['labels'][i]}"]
-        people.append({
-            "id": pid, "name": p["name"], "facts": facts[pid], "originality": originality[pid],
-            "tribeName": tribe["name"], "tribeName_en": tribe["name_en"],
-            "soulmate": None if mate is None else (mate["name"] if not mate.get("isBot") else f"o eco robô {mate['name']}"),
-            "soulmate_en": None if mate is None else (
-                i18n.display_name(mate, "en") if not mate.get("isBot") else f"the echo bot {i18n.display_name(mate, 'en')}"
-            ),
-        })
-    profiles = llm.profiles(people) if people else {}
-
-    _set_step("write")
-    now = int(time.time() * 1000)
-    rows = []
-    for i, pid in enumerate(ids):
-        props = {
-            "emb_full": embeddings[pid]["full"].tolist(),
-            "emb_notes": embeddings[pid]["notes"].tolist(),
-            "originality": originality[pid],
-            "notesPerSecond": facts[pid]["notesPerSecond"],
-            "factsJson": json.dumps(facts[pid], ensure_ascii=False),
-            "resultsAt": now,
-        }
-        for mode in MODES:
-            props[f"x_{mode}"] = float(results[mode]["coords"][i, 0])
-            props[f"y_{mode}"] = float(results[mode]["coords"][i, 1])
-            props[f"tribe_{mode}"] = f"{mode}-{int(results[mode]['labels'][i])}"
-        if pid in profiles:
-            for field in ("title", "text"):
-                props[f"profile{field.title()}"] = profiles[pid][field]
-                props[f"profile{field.title()}_en"] = profiles[pid][f"{field}_en"]
-        rows.append({"id": pid, "props": props})
-
-    db_tribes = [
-        {"id": t["id"], "mode": t["mode"], "index": t["index"], "name": t["name"], "description": t["description"],
-         "name_en": t["name_en"], "description_en": t["description_en"],
-         "size": len(t["memberIds"]), "memberIds": t["memberIds"], "factsJson": json.dumps(t["facts"], ensure_ascii=False)}
-        for t in tribes
-    ]
-    similar = [r for mode in MODES for r in results[mode]["similar"]]
-    graph.write_results(rows, db_tribes, similar)
-
-    _cache.clear()
-    _cache.update({"ids": ids, "results": results, "backend": backend})
-    job.update(elapsedSeconds=round(time.time() - started, 1), people=len(people), total=len(ids))
-
-
-def start_job() -> dict:
-    with _job_lock:
-        if job["status"] == "running":
-            return job
-        job.clear()
-        job.update(status="running", step=None, done=[], startedAt=int(time.time() * 1000),
-                   steps=[{"id": s, "label": l} for s, l in STEPS], llm=llm.enabled())
-
-    def target():
-        try:
-            run_pipeline()
-            job["status"] = "done"
-        except Exception as exc:
-            log.error(traceback.format_exc())
-            job.update(status="error", error=str(exc))
-
-    threading.Thread(target=target, daemon=True).start()
-    return job
-
 
 # ---------- explanation ----------
 
@@ -259,22 +81,21 @@ def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
 
 # ---------- composition ----------
 
-def _load_cache() -> None:
-    if _cache:
-        return
+def _load_cache() -> dict:
+    """Rebuilds, from the graph, what composing needs to place a new melody. Nothing is kept in memory."""
     performances = graph.fetch_performances()
     emb = graph.fetch_embeddings()
     perfs = [p for p in performances if p["id"] in emb and p.get("x_full") is not None]
     if not perfs:
         raise RuntimeError("i18n:run_first")
+    tribe_index = {t["id"]: int(t["index"]) for t in graph.fetch_tribes()}
     ids = [p["id"] for p in perfs]
     results = {}
     for mode in MODES:
         matrix = np.vstack([np.array(emb[i][mode]) for i in ids])
-        tribe_ids = [p[f"tribe_{mode}"] for p in perfs]
-        indexes = sorted({int(t.split("-")[1]) for t in tribe_ids})
+        labels = np.array([tribe_index[p[f"tribe_{mode}"]] for p in perfs])
+        indexes = sorted(set(labels.tolist()))
         unit = analytics.normalize(matrix)
-        labels = np.array([int(t.split("-")[1]) for t in tribe_ids])
         centroids = np.zeros((max(indexes) + 1, matrix.shape[1]))
         for k in indexes:
             centroids[k] = unit[labels == k].mean(axis=0)
@@ -282,11 +103,11 @@ def _load_cache() -> None:
             "matrix": matrix, "labels": labels, "centroids": analytics.normalize(centroids),
             "coords": np.array([[p[f"x_{mode}"], p[f"y_{mode}"]] for p in perfs]),
         }
-    _cache.update({"ids": ids, "results": results})
+    return {"ids": ids, "results": results}
 
 
 def compose(tribe_id: str) -> dict:
-    _load_cache()
+    cache = _load_cache()
     tribe_rows = graph.run("MATCH (t:Tribe {id: $id}) RETURN t {.*} AS t", id=tribe_id)
     if not tribe_rows:
         raise RuntimeError("i18n:tribe_not_found")
@@ -317,7 +138,7 @@ def compose(tribe_id: str) -> dict:
     )
 
     new_perf = {"id": perf_id, "notes": composition["notes"]}
-    if _cache.get("backend") == "aga" or (settings.backend == "aga" and aga.status == "ready"):
+    if settings.backend == "aga" and aga.status == "ready":
         try:
             all_perfs = graph.fetch_performances()
             emb, _ = aga.run(all_perfs, 2, lambda _s: None)
@@ -328,7 +149,7 @@ def compose(tribe_id: str) -> dict:
     else:
         new_vecs = {m: fastpath_local.embed_all([new_perf], settings.fastpath(m))[perf_id] for m in MODES}
 
-    ids = _cache["ids"]
+    ids = cache["ids"]
     props: dict = {
         "emb_full": new_vecs["full"].tolist(), "emb_notes": new_vecs["notes"].tolist(),
         "factsJson": json.dumps(melody_facts(composition["notes"]), ensure_ascii=False),
@@ -338,7 +159,7 @@ def compose(tribe_id: str) -> dict:
     sims = []
     landed = {}
     for m in MODES:
-        r = _cache["results"][m]
+        r = cache["results"][m]
         xy, tribe_index, neighbors = analytics.place(new_vecs[m], ids, r["matrix"], r["coords"], r["centroids"])
         props[f"x_{m}"], props[f"y_{m}"] = float(xy[0]), float(xy[1])
         props[f"tribe_{m}"] = f"{m}-{tribe_index}"

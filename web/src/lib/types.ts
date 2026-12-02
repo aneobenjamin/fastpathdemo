@@ -80,10 +80,10 @@ export type Job = {
   step: string | null
   done?: string[]
   steps: JobStep[]
-  backend?: 'aga' | 'local'
-  warning?: string | null
-  warningKey?: string | null
-  warningDetail?: string | null
+  /** The engine that computed this run: 'numpy' is the simulation, 'aga' is the Neo4j FastPath. */
+  backend?: 'aga' | 'local' | 'numpy'
+  /** True whenever the vectors do not come from the Neo4j FastPath. */
+  simulated?: boolean
   error?: string
   elapsedSeconds?: number
   people?: number

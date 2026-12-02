@@ -84,7 +84,7 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
           </nav>
           <div className="flex items-center gap-4">
             <Status label="Neo4j" ok={data.online && !!data.health?.neo4j} />
-            <Status label={data.health?.backend === 'local' ? t('status.fastpathLocal') : 'AGA'} ok={data.health?.session === 'ready' || data.health?.backend === 'local'} pending={data.health?.session === 'starting'} />
+            <Status label={data.health?.backend === 'local' ? 'NumPy' : 'AGA'} ok={data.health?.session === 'ready' || data.health?.backend === 'local'} pending={data.health?.session === 'starting'} />
             <Status label="LLM" ok={!!data.health?.llm} />
             <LangToggle />
             <button onClick={() => setControls((v) => !v)} className="rounded-full p-2 text-white/50 ring-1 ring-white/10 hover:text-white" aria-label={t('stage.controls')}>
@@ -92,6 +92,12 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
             </button>
           </div>
         </header>
+
+        {(data.health?.backend === 'local' || data.job?.simulated) && (
+          <div role="status" className="mx-10 mb-4 rounded-2xl bg-[#FFD23F]/12 px-5 py-2 text-center font-mono text-sm uppercase tracking-wider text-[#FFD23F] ring-1 ring-[#FFD23F]/40">
+            {t('stage.simulation')}
+          </div>
+        )}
 
         {!data.online && (
           <div className="mx-10 mb-4 rounded-2xl bg-[#FF3D71]/15 px-5 py-3 text-sm text-[#FF9AB3] ring-1 ring-[#FF3D71]/40">

@@ -52,11 +52,11 @@ export function useStageData(presenter: PresenterApi, onDenied: () => void) {
   useEffect(() => {
     if (job?.status !== 'running') return
     const id = window.setInterval(async () => {
-      const j = await api.job().catch(() => null)
+      const j = await presenter.job().catch(() => null)
       if (j) setJob({ ...j })
     }, 700)
     return () => window.clearInterval(id)
-  }, [job?.status])
+  }, [job?.status, presenter])
 
   useEffect(() => {
     if (lastStatus.current === 'running' && job?.status === 'done') refresh()
@@ -64,9 +64,14 @@ export function useStageData(presenter: PresenterApi, onDenied: () => void) {
   }, [job?.status, refresh])
 
   const run = useCallback(async () => {
-    const j = await api.run()
-    setJob({ ...j })
-  }, [])
+    try {
+      setJob({ ...(await presenter.run()) })
+    } catch (e) {
+      // Already running (another Stage tab started it): just follow that run.
+      if (e instanceof ApiError && e.status === 409) setJob({ ...(await presenter.job()) })
+      else throw e
+    }
+  }, [presenter])
 
   return { health, online, state, lobby, job, refresh, run }
 }

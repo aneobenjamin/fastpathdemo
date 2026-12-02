@@ -11,7 +11,6 @@ export function Pipeline({ job, health, sample, onRun }: { job: Job | null; heal
   const running = job?.status === 'running'
   const done = new Set(job?.done ?? [])
   const fp = health?.fastpath ?? {}
-  const warning = job?.warningKey ? t(`warn.${job.warningKey}` as Key, { detail: job.warningDetail ?? '' }) : job?.warning
   return (
     <div className="flex h-full flex-col gap-8 px-14 pb-10">
       <div className="flex items-end justify-between">
@@ -22,7 +21,7 @@ export function Pipeline({ job, health, sample, onRun }: { job: Job | null; heal
           </h2>
         </div>
         <div className="flex items-center gap-4">
-          {job?.backend && <Chip color={job.backend === 'aga' ? '#3DDC97' : '#FFD23F'}>{job.backend === 'aga' ? 'Aura Graph Analytics' : t('pipe.local')}</Chip>}
+          {job?.backend && <Chip color={job.simulated ? '#FFD23F' : '#3DDC97'}>{job.simulated ? t('stage.simulation') : 'Aura Graph Analytics'}</Chip>}
           <Button size="lg" onClick={onRun} disabled={running}>
             {running ? <Spinner color="#05040b" /> : null}
             {running ? t('pipe.running') : job?.status === 'done' ? t('pipe.again') : t('pipe.run')}
@@ -104,7 +103,6 @@ export function Pipeline({ job, health, sample, onRun }: { job: Job | null; heal
             {t('pipe.done', { s: job.elapsedSeconds ?? 0, total: job.total ?? 0, people: job.people ?? 0, peopleWord: t(job.people === 1 ? 'pipe.person' : 'pipe.people') })}
           </p>
         )}
-        {warning && <p className="mt-2 font-mono text-sm text-[#FFD23F]">{warning}</p>}
         {job?.status === 'error' && <p className="mt-4 font-mono text-sm text-[#FF3D71]">{err(job.error ?? '')}</p>}
       </div>
     </div>

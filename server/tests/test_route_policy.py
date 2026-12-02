@@ -10,8 +10,6 @@ LEGACY_ROUTES = {
     ("GET", "/api/health"),
     ("POST", "/api/session/warmup"),
     ("DELETE", "/api/session"),
-    ("POST", "/api/run"),
-    ("GET", "/api/job"),
     ("POST", "/api/explain"),
     ("POST", "/api/compose"),
     ("POST", "/api/ask"),
@@ -47,7 +45,8 @@ def test_what_deletes_or_seeds_data_is_never_public_or_legacy(client):
     policies = route_policies(client.app)
 
     for method, path in [("GET", "/api/events/{code}/lobby"), ("GET", "/api/events/{code}/state"),
-                         ("POST", "/api/events/{code}/seed"), ("POST", "/api/events/{code}/reset")]:
+                         ("POST", "/api/events/{code}/seed"), ("POST", "/api/events/{code}/reset"),
+                         ("POST", "/api/events/{code}/run"), ("GET", "/api/events/{code}/job")]:
         assert policies[(method, path)] == "presenter"
     assert ("POST", "/api/seed") not in policies and ("POST", "/api/reset") not in policies
 
