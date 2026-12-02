@@ -88,6 +88,9 @@ def error_key(exc: BaseException) -> str:
         # The server read the request and refused it (wrong parameter, unknown property): a bug in our parameters.
         if isinstance(exc, (pyarrow.ArrowInvalid, pyarrow.flight.FlightServerError)):
             return "i18n:aga_parameter_rejected"
+        # The runtime aborted the job: its own validation (for example smoothing_window=0 with smoothing_rate>0) or a crash.
+        if isinstance(exc, pyarrow.flight.FlightCancelledError):
+            return "i18n:aga_job_aborted"
         if isinstance(exc, (pyarrow.flight.FlightUnavailableError, pyarrow.flight.FlightTimedOutError)):
             return "i18n:aga_unreachable"
     except ImportError:  # pragma: no cover
@@ -278,20 +281,15 @@ class AgaSessions:
 
     def _create(self, name: str):
         _, dbms_connection_info, _, session_memory = _aura_types()
-        if settings.aura_instance_id:
-            conn = dbms_connection_info(
-                aura_instance_id=settings.aura_instance_id,
-                username=settings.neo4j_user,
-                password=settings.neo4j_password,
-                database=settings.neo4j_database,
-            )
-        else:
-            conn = dbms_connection_info(
-                uri=settings.neo4j_uri,
-                username=settings.neo4j_user,
-                password=settings.neo4j_password,
-                database=settings.neo4j_database,
-            )
+        if not settings.aura_instance_id:
+            # Without the AuraDB instance id the client would need a cloud location (a self-managed database).
+            raise NotConfigured("i18n:aura_instance_missing")
+        conn = dbms_connection_info(
+            aura_instance_id=settings.aura_instance_id,
+            username=settings.neo4j_user,
+            password=settings.neo4j_password,
+            database=settings.neo4j_database,
+        )
         memory = getattr(session_memory, f"m_{settings.session_memory}", settings.session_memory)
 
         def get_or_create():

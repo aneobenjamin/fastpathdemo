@@ -73,7 +73,8 @@ class Settings:
     aura_client_id: str | None = field(default_factory=lambda: _env("AURA_CLIENT_ID"))
     aura_client_secret: str | None = field(default_factory=lambda: _env("AURA_CLIENT_SECRET"))
     aura_project_id: str | None = field(default_factory=lambda: _env("AURA_PROJECT_ID"))
-    aura_instance_id: str | None = field(default_factory=lambda: _env("AURA_INSTANCE_ID"))
+    # Aura writes it as AURA_INSTANCEID in the credentials file, so both spellings work.
+    aura_instance_id: str | None = field(default_factory=lambda: _env("AURA_INSTANCE_ID") or _env("AURA_INSTANCEID"))
     # One AGA session per Event, named "<session_name>-<event id>". `session_name` is also the prefix that
     # tells our sessions apart from anyone else's in the same Aura project.
     session_name: str = field(default_factory=lambda: _env("GDS_SESSION_NAME", "fastpath-music"))

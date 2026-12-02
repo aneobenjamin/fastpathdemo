@@ -3,6 +3,7 @@
 import time
 
 import pyarrow
+import pyarrow.flight
 import pytest
 from graphdatascience.error.feature_not_enabled import FeatureNotEnabledError
 from graphdatascience.session import SessionStatusError
@@ -22,7 +23,7 @@ PREFIX = "fp-test"
 
 @pytest.fixture
 def settings():
-    return make_settings(backend="aga", session_name=PREFIX, session_ttl_minutes=30, max_aga_sessions=2)
+    return make_settings(backend="aga", session_name=PREFIX, session_ttl_minutes=30, max_aga_sessions=2, aura_instance_id="fake1234")
 
 
 @pytest.fixture
@@ -129,7 +130,7 @@ def test_the_session_is_created_with_the_configured_memory_ttl_and_name(client, 
     call = aura.create_calls[0]
     assert call["session_name"] == name_of(event)
     assert call["ttl"].total_seconds() == 30 * 60
-    assert call["db_connection"].uri
+    assert call["db_connection"].aura_instance_id == "fake1234"
     assert call["arrow_client_options"]["call_timeout"] > 0
 
 
@@ -278,6 +279,8 @@ ERRORS = [
     (AuraApiError("slow down", 429), "i18n:aura_rate_limited"),
     (AuraApiError("oops", 500), "i18n:aura_api_error"),
     (pyarrow.ArrowInvalid("bad parameter"), "i18n:aga_parameter_rejected"),
+    (pyarrow.flight.FlightCancelledError("Arrow process 'FASTPATH' was aborted"), "i18n:aga_job_aborted"),
+    (pyarrow.flight.FlightTimedOutError("Deadline Exceeded"), "i18n:aga_unreachable"),
     (ConnectionError("down"), "i18n:aga_unreachable"),
     (KeyError("whatever"), "i18n:aga_unknown"),
 ]
@@ -326,6 +329,16 @@ def test_without_aura_credentials_the_error_says_so(client, monkeypatch):
     finished = run_to_end(client, event)
 
     assert finished["error"] == "i18n:aura_not_configured"
+
+
+@pytest.mark.parametrize("settings", [make_settings(backend="aga", session_name=PREFIX, aura_instance_id=None)])
+def test_without_the_aura_instance_id_the_error_says_so_and_nothing_is_created(client, aura):
+    event = ready_event(client)
+
+    finished = run_to_end(client, event)
+
+    assert finished["error"] == "i18n:aura_instance_missing"
+    assert aura.create_calls == []
 
 
 # --- ids that reach a name or a query ------------------------------------------------------------------------
