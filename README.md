@@ -62,6 +62,15 @@ cp .env.example .env                              # preencha Aura, AGA e (opcion
 .venv/bin/uvicorn app.main:create_app --factory --port 8000 --reload
 ```
 
+**Antes de um Event, rode o `doctor`.** Ele diz em português claro se a demo está pronta e, para cada problema, o que fazer. Confere o pacote de certificados, as credenciais da API da Aura, a conexão com o banco (usuário e database), o TTL e o teto de sessões AGA, e faz **uma chamada mínima de FastPath de verdade** (só ela revela `FeatureNotEnabledError`) numa sessão AGA real, que ele encerra logo depois. Se a camada de IA estiver ligada, testa o provedor com timeout curto. Se o certificado do sistema não confiar na Aura (comum no Python do macOS), ele avisa e diz o `SSL_CERT_FILE` a usar. Nunca imprime senha, segredo, chave nem o endereço da instância, e sai com código diferente de zero se algo falhar. É manual (o CI não o roda) e a sonda custa um pouco: a Aura cobra no mínimo 10 minutos de sessão.
+
+```bash
+server/.venv/bin/python scripts/doctor.py                    # tudo, com a sonda de FastPath
+server/.venv/bin/python scripts/doctor.py --skip-fastpath    # sem abrir sessão AGA (de graça)
+# com o arquivo de credenciais da Aura, sem copiá-lo para lugar nenhum:
+server/.venv/bin/python scripts/with_credentials.py credentials/ARQUIVO.txt scripts/doctor.py
+```
+
 Para usar o AGA, troque `FASTPATH_BACKEND=aga` e preencha `AURA_CLIENT_ID`, `AURA_CLIENT_SECRET` e `AURA_PROJECT_ID`. O project id é obrigatório quando a conta tem vários projetos. Para conferir tudo antes do evento (sessão, projeção, FastPath e KNN), rode (gasta dinheiro: a sessão é cobrada por minuto, com mínimo de 10; o script encerra o que criou):
 
 ```bash
