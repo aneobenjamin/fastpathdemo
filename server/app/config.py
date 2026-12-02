@@ -73,10 +73,17 @@ class Settings:
     aura_client_id: str | None = field(default_factory=lambda: _env("AURA_CLIENT_ID"))
     aura_client_secret: str | None = field(default_factory=lambda: _env("AURA_CLIENT_SECRET"))
     aura_project_id: str | None = field(default_factory=lambda: _env("AURA_PROJECT_ID"))
-    aura_instance_id: str | None = field(default_factory=lambda: _env("AURA_INSTANCE_ID"))
+    # Aura writes it as AURA_INSTANCEID in the credentials file, so both spellings work.
+    aura_instance_id: str | None = field(default_factory=lambda: _env("AURA_INSTANCE_ID") or _env("AURA_INSTANCEID"))
+    # One AGA session per Event, named "<session_name>-<event id>". `session_name` is also the prefix that
+    # tells our sessions apart from anyone else's in the same Aura project.
     session_name: str = field(default_factory=lambda: _env("GDS_SESSION_NAME", "fastpath-music"))
     session_memory: str = field(default_factory=lambda: _env("GDS_SESSION_MEMORY", "2GB"))
-    session_ttl_minutes: int = field(default_factory=lambda: _int("GDS_SESSION_TTL_MIN", 180))
+    # Aura bills a session while it lives (10-minute minimum). The Pro ceiling is 7 days, Free 30 minutes:
+    # 30 minutes fits both and covers a rehearsal; an Event that needs longer simply recreates it.
+    session_ttl_minutes: int = field(default_factory=lambda: _int("GDS_SESSION_TTL_MIN", 30))
+    # Most sessions alive at once across all Events (each one costs money by the minute).
+    max_aga_sessions: int = field(default_factory=lambda: _int("MAX_AGA_SESSIONS", 3))
     # VPNs like Cloudflare WARP can take ~45 s to open the first Arrow (gRPC) connection to the session.
     arrow_call_timeout: int = field(default_factory=lambda: _int("GDS_ARROW_TIMEOUT_S", 180))
 

@@ -1,19 +1,23 @@
 """Where the vectors come from: the one place that chooses between the real FastPath and the NumPy simulation.
 
-Today only the NumPy engine is wired to an Event. The Aura Graph Analytics (AGA) engine joins here, with one
-AGA session per Event, in its own ticket; until then asking for it is a clear error, never a quiet switch to
-the simulation (a rehearsal must never pass for the real FastPath).
+Two engines: the real FastPath in the Event's own Aura Graph Analytics (AGA) session, and the NumPy
+simulation. A failure of the AGA engine is a clear error, never a quiet switch to the simulation (a rehearsal
+must never pass for the real FastPath).
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
-from . import fastpath_local
+from . import aga_sessions, fastpath_aga, fastpath_local
 from .config import MODES, settings
+from .graph import EventScope
+
+log = logging.getLogger(__name__)
 
 
 class EngineUnavailable(Exception):
@@ -28,12 +32,36 @@ class Embedded:
     simulated: bool  # True whenever this is not the Neo4j FastPath
 
 
-def compute(performances: list[dict], report: Callable[[str], None]) -> Embedded:
+def compute(scope: EventScope, performances: list[dict], report: Callable[[str], None]) -> Embedded:
     if settings.backend == "local":
         return _numpy(performances, report)
     if settings.backend == "aga":
-        raise EngineUnavailable("i18n:aga_per_event_pending")
+        return _aga(scope, report)
     raise EngineUnavailable("i18n:engine_unknown")
+
+
+def _aga(scope: EventScope, report: Callable[[str], None]) -> Embedded:
+    from graphdatascience.session import SessionStatusError
+
+    sessions = aga_sessions.sessions
+    node_to_perf = scope.node_id_map()
+    try:
+        for attempt in (1, 2):
+            gds = sessions.get_or_create(scope.event_id)
+            try:
+                vectors, knn = fastpath_aga.run(gds, scope.event_id, node_to_perf, settings.knn_candidates, report)
+                return Embedded(vectors=vectors, knn=knn, engine="aga", simulated=False)
+            except SessionStatusError:
+                if attempt == 2:
+                    raise
+                log.warning("AGA session of Event %s became unavailable during the run; recreating it", scope.event_id)
+                sessions.discard(scope.event_id)
+    except Exception as exc:
+        key = aga_sessions.error_key(exc)
+        if not isinstance(exc, aga_sessions.AgaError):
+            log.error("AGA run of Event %s failed (%s): %s", scope.event_id, key, exc, exc_info=True)
+        raise EngineUnavailable(key) from exc
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 def _numpy(performances: list[dict], report: Callable[[str], None]) -> Embedded:

@@ -9,7 +9,6 @@ import numpy as np
 from . import analytics, fastpath_local, graph, i18n, llm
 from .config import DEFAULT_THRESHOLDS, MODE_LABELS, MODES, settings, verdict
 from .facts import melody_facts
-from .fastpath_aga import aga
 
 log = logging.getLogger(__name__)
 
@@ -138,16 +137,9 @@ def compose(tribe_id: str) -> dict:
     )
 
     new_perf = {"id": perf_id, "notes": composition["notes"]}
-    if settings.backend == "aga" and aga.status == "ready":
-        try:
-            all_perfs = graph.fetch_performances()
-            emb, _ = aga.run(all_perfs, 2, lambda _s: None)
-            new_vecs = emb[perf_id]
-        except Exception:
-            log.exception("AGA falhou ao embutir a composição; usando local")
-            new_vecs = {m: fastpath_local.embed_all([new_perf], settings.fastpath(m))[perf_id] for m in MODES}
-    else:
-        new_vecs = {m: fastpath_local.embed_all([new_perf], settings.fastpath(m))[perf_id] for m in MODES}
+    # Legacy and global until ticket 12 scopes the AI layer per Event: the new melody is always placed with the
+    # NumPy embedding (a single melody; a whole AGA run per composition would bill a session for nothing).
+    new_vecs = {m: fastpath_local.embed_all([new_perf], settings.fastpath(m))[perf_id] for m in MODES}
 
     ids = cache["ids"]
     props: dict = {

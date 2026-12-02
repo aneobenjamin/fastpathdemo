@@ -33,14 +33,14 @@ Com o [Setup](#setup) feito uma vez, a apresentação se resume a:
 
 2. **Crie um Event** em `#/novo` (guarde o Presenter code) e **abra o palco** do Event em `#/palco/<EVENT CODE>`, que pede o Presenter code se este navegador não o conhece. Antes, o palco abria sem código; hoje cada Event tem o seu. Endereço antigo para referência: [aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco](https://aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco). Para rodar o site localmente, use `cd web && npm run dev` e abra `http://127.0.0.1:5173/#/palco`.
 3. **Prepare na engrenagem** (canto do palco):
-   - *Aquecer sessão AGA*: cerca de 1 a 2 minutos. Se a sessão anterior expirou, o servidor percebe e cria outra.
+   - *Aquecer sessão AGA*: cria a sessão AGA **deste Event**, cerca de 1 a 2 minutos. Se a anterior expirou, o servidor percebe e cria outra.
    - *Criar ecos robôs (36)*, se a galáxia estiver vazia. Faz o mesmo que o `scripts/seed.py`.
    - *Limpar pessoas (mantém ecos)*, para começar do zero sem as melodias de uma demo anterior.
 4. **Escolha o idioma** com o botão PT/EN no topo ou a tecla `l`. O QR code leva o idioma junto.
 5. **Apresente** seguindo o [roteiro](#roteiro-da-apresentação-15-min). No ato 2, *Rodar FastPath* leva cerca de 1,5 minuto com ~80 melodias.
-6. **Depois do evento:** *Encerrar sessão AGA* na engrenagem, porque a sessão é cobrada enquanto existir. Se esquecer, a Aura apaga a sessão sozinha depois de 3 horas sem uso (`GDS_SESSION_TTL_MIN`, padrão 180).
+6. **Depois do evento:** *Encerrar sessão AGA* na engrenagem, porque a sessão é cobrada enquanto existir. Se esquecer, a Aura apaga a sessão sozinha depois de 30 minutos sem uso (`GDS_SESSION_TTL_MIN`, padrão 30).
 
-O selo "Simulação NumPy, não é o FastPath da Neo4j" no palco indica que a rodada usa a reimplementação em NumPy (`FASTPATH_BACKEND=local`). Hoje o motor AGA ainda não atende um Event por vez (próximo passo do roadmap): com `FASTPATH_BACKEND=aga` a rodada falha com essa mensagem, em vez de cair no NumPy.
+O selo "Simulação NumPy, não é o FastPath da Neo4j" no palco indica que a rodada usa a reimplementação em NumPy (`FASTPATH_BACKEND=local`). Com `FASTPATH_BACKEND=aga` cada Event usa a sua própria sessão AGA. Se ela falhar, a rodada mostra o motivo real no palco, em vez de cair no NumPy.
 
 ## Setup
 
@@ -59,15 +59,17 @@ cp .env.example .env                              # preencha Aura, AGA e (opcion
 .venv/bin/uvicorn app.main:create_app --factory --port 8000 --reload
 ```
 
-Para usar o AGA, troque `FASTPATH_BACKEND=aga` e preencha `AURA_CLIENT_ID`, `AURA_CLIENT_SECRET` e `AURA_PROJECT_ID`. O project id é obrigatório quando a conta tem vários projetos. Para conferir tudo antes do evento (sessão, projeção, FastPath e KNN), rode:
+Para usar o AGA, troque `FASTPATH_BACKEND=aga` e preencha `AURA_CLIENT_ID`, `AURA_CLIENT_SECRET` e `AURA_PROJECT_ID`. O project id é obrigatório quando a conta tem vários projetos. Para conferir tudo antes do evento (sessão, projeção, FastPath e KNN), rode (gasta dinheiro: a sessão é cobrada por minuto, com mínimo de 10; o script encerra o que criou):
 
 ```bash
-server/.venv/bin/python scripts/check_aga.py
+server/.venv/bin/python scripts/check_aga.py CODIGO_DO_EVENT [OUTRO_CODIGO]
 ```
+
+Com dois códigos, os dois Events rodam ao mesmo tempo, cada um na sua sessão.
 
 Tempos medidos: abrir a sessão leva cerca de 55 a 80 s. Uma rodada do pipeline leva cerca de 40 s com 38 melodias e cerca de 90 s com 78 (as duas chamadas do FastPath rodam em paralelo). Sem `OPENAI_API_KEY` a demo funciona com textos de reserva baseados em regras.
 
-A sessão se chama `GDS_SESSION_NAME` (padrão `fastpath-music`) e a Aura a apaga depois de `GDS_SESSION_TTL_MIN` minutos sem uso (padrão 180). O servidor confere com a API da Aura se a sessão ainda existe: ao aquecer, a cada 30 s no status do palco e quando uma rodada falha. Se ela sumiu ou falhou, o servidor cria outra e repete a rodada.
+Cada Event tem uma sessão AGA chamada `<GDS_SESSION_NAME>-<codigo do Event>` (padrão `fastpath-music-…`) e a Aura a apaga depois de `GDS_SESSION_TTL_MIN` minutos sem uso (padrão 30). No máximo `MAX_AGA_SESSIONS` (padrão 3) existem ao mesmo tempo, somando todos os Events; passando disso a rodada diz que o limite foi atingido. O servidor confere com a API da Aura se a sessão ainda existe: ao aquecer, a cada 30 s no status do palco e quando uma rodada falha. Se ela sumiu ou falhou, o servidor apaga, espera a Aura terminar de apagar, cria outra e repete a rodada uma vez.
 
 Popular os "ecos" de **um Event** (36 bots em 6 arquétipos, para a galáxia não começar vazia). O botão *Criar ecos robôs* na engrenagem do palco faz o mesmo, pedindo o Presenter code:
 

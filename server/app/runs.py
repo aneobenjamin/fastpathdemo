@@ -127,7 +127,7 @@ def _execute(scope: EventScope, job: dict) -> None:
     if len(performances) < MIN_MELODIES:
         raise MinMelodies("i18n:min_melodies")
 
-    embedded = embeddings.compute(performances, lambda step: _step(job, step))
+    embedded = embeddings.compute(scope, performances, lambda step: _step(job, step))
     embeddings_by_id, knn = embedded.vectors, embedded.knn
     _update(job, backend=embedded.engine, simulated=embedded.simulated)
 

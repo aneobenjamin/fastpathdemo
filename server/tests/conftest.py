@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
-from app import graph, ratelimit, runs
+from app import aga_sessions, graph, ratelimit, runs
 from app.config import Settings, configure
 from app.main import create_app
 
@@ -94,6 +94,7 @@ def client(settings: Settings):
         driver.execute_query("MATCH (n) DETACH DELETE n")
     runs.reset()
     ratelimit.reset()
+    aga_sessions.sessions.reset()
     with TestClient(create_app(settings)) as api:
         yield api
     graph.close()

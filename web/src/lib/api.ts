@@ -1,6 +1,6 @@
 import type { Lang } from './i18n'
 import type { NoteEvent } from './notes'
-import type { AskResult, Composition, Health, Job, Lobby, Mode, MyResult, StageState, Verdict } from './types'
+import type { AgaSession, AskResult, Composition, Health, Job, Lobby, Mode, MyResult, StageState, Verdict } from './types'
 
 const params = new URLSearchParams(window.location.search)
 export const API_URL = (params.get('api') || import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
@@ -54,8 +54,6 @@ export const api = {
     }
   },
   health: () => call<Health>('/api/health'),
-  warmup: () => post<{ session: string }>('/api/session/warmup'),
-  deleteSession: () => call<{ deleted: boolean }>('/api/session', { method: 'DELETE' }),
   explain: (a: string, b: string, mode: Mode, lang: Lang) =>
     post<{ text: string; scores: { cosine: number; euclidean: number; score: number }; verdict: Verdict }>('/api/explain', { a, b, mode, lang }),
   compose: (tribeId: string) => post<Composition>('/api/compose', { tribeId }),
@@ -76,6 +74,9 @@ export function presenterApi(eventCode: string, presenterCode: string) {
     job: () => get<Job>('/job'),
     seed: (perArchetype = 6) => send<{ bots: number }>('/seed', { perArchetype }),
     reset: (keepBots = true) => send<{ removed: number }>('/reset', { keepBots }),
+    session: () => get<AgaSession>('/session'),
+    warmup: () => send<{ status: string }>('/session/warmup', {}),
+    endSession: () => call<{ deleted: boolean }>(`${base}/session`, { method: 'DELETE', headers }),
   }
 }
 
