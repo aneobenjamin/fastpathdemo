@@ -291,7 +291,7 @@ def _load_cache() -> None:
         return
     performances = db.fetch_performances()
     emb = db.fetch_embeddings()
-    perfs = [p for p in performances if p["id"] in emb and p.get(f"x_full") is not None]
+    perfs = [p for p in performances if p["id"] in emb and p.get("x_full") is not None]
     if not perfs:
         raise RuntimeError("i18n:run_first")
     ids = [p["id"] for p in perfs]

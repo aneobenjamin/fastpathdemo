@@ -18,6 +18,14 @@ def driver():
     return _driver
 
 
+def close() -> None:
+    """Drops the cached driver so the next call connects with the current settings."""
+    global _driver
+    if _driver is not None:
+        _driver.close()
+        _driver = None
+
+
 def run(query: str, **params: Any) -> list[dict]:
     records, _, _ = driver().execute_query(query, params, database_=settings.neo4j_database)
     return [r.data() for r in records]

@@ -19,7 +19,7 @@ O FastPath transforma cada sequência de eventos no tempo em um embedding. Com e
 | `server/` (FastAPI) | Notebook do apresentador | Sessão Aura Graph Analytics, FastPath, KNN, tribos, layout e LLM |
 | AuraDB | Neo4j Aura | Fonte única: melodias, embeddings, tribos, `SIMILAR_TO` |
 
-O FastPath roda numa sessão do **Aura Graph Analytics** (`gds.fast_path.mutate`, preview). Sem chaves de API, ou se a sessão falhar, o servidor usa uma reimplementação local em NumPy (`FASTPATH_FALLBACK_LOCAL=true`) e o palco mostra o selo "FastPath local (simulado)".
+O FastPath roda numa sessão do **Aura Graph Analytics** (`gds.fast_path.mutate`, preview). Sem chaves de API, use `FASTPATH_BACKEND=local` para ensaiar com uma reimplementação local em NumPy; o palco mostra o selo "FastPath local (simulado)". Se a sessão AGA falhar, o servidor mostra o erro real e **não** troca para o NumPy em silêncio; para aceitar o NumPy nesse caso, defina `FASTPATH_FALLBACK_LOCAL=true`.
 
 ## Como rodar no dia a dia
 
@@ -28,7 +28,7 @@ Com o [Setup](#setup) feito uma vez, a apresentação se resume a:
 1. **Suba o backend** no notebook:
 
    ```bash
-   cd server && .venv/bin/uvicorn app.main:app --port 8000 --reload
+   cd server && .venv/bin/uvicorn app.main:create_app --factory --port 8000 --reload
    ```
 
 2. **Abra o palco** no Chrome: [aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco](https://aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco). Para rodar o site localmente, use `cd web && npm run dev` e abra `http://127.0.0.1:5173/#/palco`.
@@ -56,7 +56,7 @@ O selo "FastPath local (simulado)" no palco indica que o AGA não respondeu e o 
 cd server
 uv venv --python 3.12 && uv pip install -e .    # ou: python3.12 -m venv .venv && .venv/bin/pip install -e .
 cp .env.example .env                              # preencha Aura, AGA e (opcional) OpenAI
-.venv/bin/uvicorn app.main:app --port 8000 --reload
+.venv/bin/uvicorn app.main:create_app --factory --port 8000 --reload
 ```
 
 Para usar o AGA, troque `FASTPATH_BACKEND=aga` e preencha `AURA_CLIENT_ID`, `AURA_CLIENT_SECRET` e `AURA_PROJECT_ID`. O project id é obrigatório quando a conta tem vários projetos. Para conferir tudo antes do evento (sessão, projeção, FastPath e KNN), rode:
@@ -74,6 +74,20 @@ Popular os "ecos" (36 bots em 6 arquétipos, para a galáxia não começar vazia
 ```bash
 server/.venv/bin/python scripts/seed.py --per-archetype 6
 ```
+
+#### Testes do servidor
+
+Os testes chamam a API por HTTP contra um Neo4j local descartável. Eles nunca leem o seu `.env`, nunca falam com o Aura e **apagam todo o banco** em que rodam (por isso só aceitam `localhost`).
+
+```bash
+docker run -d --rm --name fp-test-neo4j -p 127.0.0.1:7687:7687 -e NEO4J_AUTH=neo4j/testpassword neo4j:5.26-community
+cd server && uv sync --group dev
+uv run ruff check .
+uv run pytest                  # sem o banco no ar, os testes que precisam dele são pulados
+REQUIRE_NEO4J=1 uv run pytest  # com esta variável, banco fora do ar falha em vez de pular (é o que o CI usa)
+```
+
+Para usar outra porta ou outra senha, defina `NEO4J_TEST_URI`, `NEO4J_TEST_USER` e `NEO4J_TEST_PASSWORD`. O CI (`.github/workflows/ci.yml`) roda `ruff`, `pytest`, o build da web com checagem de tipos e o `gitleaks`, sem nenhum segredo.
 
 ### 3. Site
 

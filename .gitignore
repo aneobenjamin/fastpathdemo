@@ -1,5 +1,7 @@
 .DS_Store
 credentials*.txt
+/credentials/
+/handoff.txt
 token_github.txt
 .local/
 
@@ -15,3 +17,6 @@ __pycache__/
 web/node_modules/
 web/dist/
 web/.env.local
+
+# tracker local do wayfinder/triage (repo público)
+.scratch/

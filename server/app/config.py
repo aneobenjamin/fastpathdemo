@@ -4,7 +4,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", str(os.cpu_count() or 4))
 
 
@@ -52,7 +51,8 @@ class Settings:
     neo4j_database: str | None = field(default_factory=lambda: _env("NEO4J_DATABASE"))
 
     backend: str = field(default_factory=lambda: _env("FASTPATH_BACKEND", "aga"))
-    fallback_local: bool = field(default_factory=lambda: _bool("FASTPATH_FALLBACK_LOCAL", True))
+    # Never fall back silently to the NumPy simulation: a failed AGA session must show its real error.
+    fallback_local: bool = field(default_factory=lambda: _bool("FASTPATH_FALLBACK_LOCAL", False))
 
     aura_client_id: str | None = field(default_factory=lambda: _env("AURA_CLIENT_ID"))
     aura_client_secret: str | None = field(default_factory=lambda: _env("AURA_CLIENT_SECRET"))
@@ -103,7 +103,36 @@ class Settings:
         )
 
 
-settings = Settings()
+def load_settings() -> Settings:
+    """Reads server/.env and the process environment. Called once at startup, never at import."""
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    return Settings()
+
+
+_current: Settings | None = None
+
+
+def configure(value: Settings | None) -> None:
+    """Injects the settings every module sees through `settings`. Pass None to forget them (tests)."""
+    global _current
+    _current = value
+
+
+class _SettingsProxy:
+    """`settings.x` resolves against whatever was injected with `configure()`.
+
+    Nothing is read from the environment when a module is imported. Command-line scripts that import
+    `app.db` without starting the API get the environment loaded on first use.
+    """
+
+    def __getattr__(self, name: str):
+        global _current
+        if _current is None:
+            _current = load_settings()
+        return getattr(_current, name)
+
+
+settings = _SettingsProxy()
 
 
 DEFAULT_THRESHOLDS = {"very": 0.80, "similar": 0.65, "weak": 0.50}
