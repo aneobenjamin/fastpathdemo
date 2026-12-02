@@ -100,6 +100,9 @@ class Settings:
     # VPNs like Cloudflare WARP can take ~45 s to open the first Arrow (gRPC) connection to the session.
     arrow_call_timeout: int = field(default_factory=lambda: _int("GDS_ARROW_TIMEOUT_S", 180))
 
+    # Which language-model adapter answers (see ai.py) and how long one call may take before the fallback text is used.
+    ai_provider: str = field(default_factory=lambda: _env("AI_PROVIDER", "openai"))
+    ai_timeout_seconds: int = field(default_factory=lambda: _int("AI_TIMEOUT_SECONDS", 20))
     openai_api_key: str | None = field(default_factory=lambda: _env("OPENAI_API_KEY"))
     openai_model: str = field(default_factory=lambda: _env("OPENAI_MODEL", "gpt-4.1-mini"))
     openai_base_url: str | None = field(default_factory=lambda: _env("OPENAI_BASE_URL"))

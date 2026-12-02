@@ -3,16 +3,8 @@ from fastapi import APIRouter, FastAPI
 
 from app.policy import POLICIES, PolicyRouter, RouteWithoutPolicy, include, route_policies
 
-# The old global routes: open to anybody and not tied to an Event. This list only shrinks: each route
-# leaves it (and gets a real policy) in the ticket that makes it Event-aware. Adding a route here is a
-# decision to review, not a default.
-LEGACY_ROUTES = {
-    ("GET", "/api/health"),
-    ("POST", "/api/explain"),
-    ("POST", "/api/compose"),
-    ("POST", "/api/ask"),
-    ("GET", "/api/ask/suggestions"),
-}
+# The server has no global data route left: the only one not tied to an Event is the health check.
+GLOBAL_ROUTES = {("GET", "/api/health")}
 
 
 def test_every_api_route_declares_a_policy(client):
@@ -23,10 +15,15 @@ def test_every_api_route_declares_a_policy(client):
     assert {key for key, policy in api.items() if policy not in POLICIES} == set()
 
 
-def test_the_legacy_routes_are_exactly_the_known_list(client):
-    legacy = {key for key, policy in route_policies(client.app).items() if policy == "legacy"}
+def test_the_only_route_outside_an_event_is_the_health_check(client):
+    outside = {key for key in route_policies(client.app) if key[1].startswith("/api") and "{code}" not in key[1]}
 
-    assert legacy == LEGACY_ROUTES
+    assert outside == GLOBAL_ROUTES | {("POST", "/api/events")}
+    assert route_policies(client.app)[("GET", "/api/health")] == "public"
+
+
+def test_there_is_no_legacy_policy_any_more():
+    assert "legacy" not in POLICIES
 
 
 def test_the_event_routes_have_the_right_policy(client):
@@ -39,7 +36,7 @@ def test_the_event_routes_have_the_right_policy(client):
     assert policies[("GET", "/api/events/{code}/performances/{performance_id}/result")] == "public"
 
 
-def test_what_deletes_or_seeds_data_is_never_public_or_legacy(client):
+def test_what_deletes_or_seeds_data_is_never_public(client):
     policies = route_policies(client.app)
 
     for method, path in [("GET", "/api/events/{code}/lobby"), ("GET", "/api/events/{code}/state"),
@@ -47,7 +44,9 @@ def test_what_deletes_or_seeds_data_is_never_public_or_legacy(client):
                          ("POST", "/api/events/{code}/run"), ("GET", "/api/events/{code}/job"),
                          ("GET", "/api/events/{code}/session"), ("POST", "/api/events/{code}/session/warmup"),
                          ("DELETE", "/api/events/{code}/session"),
-                         ("POST", "/api/events/{code}/close"), ("POST", "/api/events/{code}/reopen")]:
+                         ("POST", "/api/events/{code}/close"), ("POST", "/api/events/{code}/reopen"),
+                         ("POST", "/api/events/{code}/ask"), ("GET", "/api/events/{code}/ask/suggestions"),
+                         ("POST", "/api/events/{code}/explain"), ("POST", "/api/events/{code}/compose")]:
         assert policies[(method, path)] == "presenter"
     assert ("POST", "/api/seed") not in policies and ("POST", "/api/reset") not in policies
 

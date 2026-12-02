@@ -2,13 +2,13 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PianoRoll } from '../../../components/PianoRoll'
 import { Button, Chip, PlayIcon, Spinner, Typewriter } from '../../../components/ui'
-import { api } from '../../../lib/api'
+import type { PresenterApi } from '../../../lib/api'
 import { useI18n, type I18n } from '../../../lib/i18n'
 import { tribeColor } from '../../../lib/notes'
 import type { AskResult, Mode, Performance, StageState } from '../../../lib/types'
 import { usePlayback } from '../../../lib/usePlayback'
 
-export function Ask({ state, mode, onDuel }: { state: StageState | null; mode: Mode; onDuel: (a: string, b: string) => void }) {
+export function Ask({ presenter, onLimited, state, mode, onDuel }: { presenter: PresenterApi; onLimited: () => void; state: StageState | null; mode: Mode; onDuel: (a: string, b: string) => void }) {
   const i18n = useI18n()
   const { t, lang, name, loc, maybe } = i18n
   const [suggestions, setSuggestions] = useState<string[]>([])
@@ -21,8 +21,8 @@ export function Ask({ state, mode, onDuel }: { state: StageState | null; mode: M
   const asked = useRef<string | null>(null)
 
   useEffect(() => {
-    api.suggestions(lang).then(setSuggestions).catch(() => undefined)
-  }, [lang])
+    presenter.suggestions(lang).then(setSuggestions).catch(() => undefined)
+  }, [lang, presenter])
 
   // Name -> melody, by stored and displayed name. People win over robots when names collide.
   const byName = useMemo(() => {
@@ -59,7 +59,9 @@ export function Ask({ state, mode, onDuel }: { state: StageState | null; mode: M
     setSelected(null)
     playback.stop()
     try {
-      setResult(await api.ask(q, lang))
+      const r = await presenter.ask(q, lang)
+      if (r.llmLimited) onLimited()
+      setResult(r)
     } finally {
       setBusy(false)
     }

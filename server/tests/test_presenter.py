@@ -62,7 +62,9 @@ def test_a_participant_cannot_seed_or_reset(client):
 
 
 def test_the_old_global_routes_are_gone(client):
-    for method, path in [("get", "/api/lobby"), ("get", "/api/state"), ("post", "/api/seed"), ("post", "/api/reset")]:
+    for method, path in [("get", "/api/lobby"), ("get", "/api/state"), ("post", "/api/seed"), ("post", "/api/reset"),
+                         ("post", "/api/ask"), ("get", "/api/ask/suggestions"), ("post", "/api/explain"),
+                         ("post", "/api/compose")]:
         assert getattr(client, method)(path).status_code in (404, 405), path
 
 

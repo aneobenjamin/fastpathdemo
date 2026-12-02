@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Aurora } from '../../components/Aurora'
 import { LangToggle } from '../../components/LangToggle'
 import { Button, Dot, Logo, Neo4jLogo } from '../../components/ui'
@@ -27,6 +27,9 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
   const [mode, setMode] = useState<Mode>('full')
   const [pair, setPair] = useState<[string, string] | null>(null)
   const [controls, setControls] = useState(false)
+  // Set when ask, explain or compose fell back to rule-based texts because the Event used up its model calls.
+  const [aiLimited, setAiLimited] = useState(false)
+  const onLimited = useCallback(() => setAiLimited(true), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -108,7 +111,7 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
           </div>
         )}
 
-        {data.job?.llmLimited && (
+        {(data.job?.llmLimited || aiLimited) && (
           <div role="status" className="mx-10 mb-4 rounded-2xl bg-[#FFD23F]/12 px-5 py-2 text-center text-sm text-[#FFD23F] ring-1 ring-[#FFD23F]/40">
             {t('stage.llmLimited')}
           </div>
@@ -143,10 +146,12 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
                   }}
                 />
               )}
-              {act === 3 && <Duel state={data.state} mode={mode} setMode={setMode} pair={pair} setPair={setPair} />}
-              {act === 4 && <Compose state={data.state} refresh={data.refresh} />}
+              {act === 3 && <Duel presenter={presenter} onLimited={onLimited} state={data.state} mode={mode} setMode={setMode} pair={pair} setPair={setPair} />}
+              {act === 4 && <Compose presenter={presenter} onLimited={onLimited} state={data.state} refresh={data.refresh} />}
               {act === 5 && (
                 <Ask
+                  presenter={presenter}
+                  onLimited={onLimited}
                   state={data.state}
                   mode={mode}
                   onDuel={(a, b) => {

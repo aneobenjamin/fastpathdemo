@@ -8,8 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import aga_sessions, events, llm
+from app import aga_sessions, ai, events
 from app.aga_sessions import AgaSessions
+from app.ai import FakeAdapter
 from app.config import Settings, load_settings
 from app.config import settings as live_settings
 
@@ -29,6 +30,7 @@ LIMITS = {
     "GDS_SESSION_TTL_MIN": "session_ttl_minutes",
     "AGA_MAX_TOTAL_MINUTES": "aga_max_total_minutes",
     "MAX_LLM_CALLS_PER_EVENT": "max_llm_calls_per_event",
+    "AI_TIMEOUT_SECONDS": "ai_timeout_seconds",
     "AGA_SWEEP_SECONDS": "aga_sweep_seconds",
     "EVENT_RETENTION_DAYS": "event_retention_days",
     "RATE_LIMIT_WRITES_PER_MIN": "rate_limit_writes_per_min",
@@ -127,25 +129,23 @@ def test_a_performance_over_the_event_limit_is_refused_and_another_event_is_not_
 # --- language-model calls per event ----------------------------------------------------------------------------------
 
 
-class FakeOpenAI:
-    """Counts the calls and answers with an empty JSON object, so the rule-based texts fill in."""
+class CountingAI:
+    """The fake adapter, counting calls and answering with an empty JSON object, so the rule-based texts fill in."""
 
     def __init__(self):
-        self.calls = 0
-        message = SimpleNamespace(content="{}")
-        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
-        self._answer = SimpleNamespace(choices=[SimpleNamespace(message=message)])
+        self.adapter = FakeAdapter()
 
-    def _create(self, **kwargs):
-        self.calls += 1
-        return self._answer
+    @property
+    def calls(self) -> int:
+        return len(self.adapter.calls)
 
 
 @pytest.fixture
-def openai(monkeypatch):
-    fake = FakeOpenAI()
-    monkeypatch.setattr(llm, "_openai", lambda: fake)
-    return fake
+def openai(client):
+    fake = CountingAI()
+    ai.use(fake.adapter)
+    yield fake
+    ai.reset()
 
 
 def run_event(client, event):

@@ -2,7 +2,6 @@
 
 - `public`:    anybody (Participants hold only the Event code).
 - `presenter`: needs the Event code in the path (`{code}`) and the Presenter code in the `X-Presenter-Code` header.
-- `legacy`:    the old global routes, still open. They leave as each one becomes Event-aware; a test pins the list.
 """
 
 from __future__ import annotations
@@ -14,8 +13,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from . import events
 from .ratelimit import limit_reads
 
-Policy = Literal["public", "presenter", "legacy"]
-POLICIES: tuple[str, ...] = ("public", "presenter", "legacy")
+Policy = Literal["public", "presenter"]
+POLICIES: tuple[str, ...] = ("public", "presenter")
 PRESENTER_HEADER = "X-Presenter-Code"
 
 
