@@ -1,17 +1,31 @@
 import type { Lang } from './i18n'
-import type { AskResult, Composition, Health, Job, Lobby, Mode, StageState, Verdict } from './types'
+import type { NoteEvent } from './notes'
+import type { AskResult, Composition, Health, Job, Lobby, Mode, MyResult, StageState, Verdict } from './types'
 
 const params = new URLSearchParams(window.location.search)
 export const API_URL = (params.get('api') || import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-  })
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    })
+  } catch {
+    throw new ApiError('i18n:network_error', 0)
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.detail || `${res.status} ${res.statusText}`)
+    throw new ApiError(typeof body.detail === 'string' ? body.detail : `${res.status} ${res.statusText}`, res.status)
   }
   return res.json() as Promise<T>
 }
@@ -27,6 +41,18 @@ export const api = {
   /** The Presenter proves the Presenter code. It travels in a header, never in the URL. */
   verifyEvent: (code: string, presenterCode: string) =>
     call<PublicEvent>(`/api/events/${encodeURIComponent(code)}/verify`, { method: 'POST', headers: { 'X-Presenter-Code': presenterCode } }),
+  /** The Participant sends a Performance. The id is created by the server. */
+  sendPerformance: (code: string, name: string, notes: NoteEvent[]) =>
+    post<{ id: string }>(`/api/events/${encodeURIComponent(code)}/performances`, { name, notes }),
+  /** null when the server does not know this Performance in this Event (for example, it was cleared). */
+  myResult: async (code: string, id: string): Promise<MyResult | null> => {
+    try {
+      return await call<MyResult>(`/api/events/${encodeURIComponent(code)}/performances/${encodeURIComponent(id)}/result`)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }
+  },
   health: () => call<Health>('/api/health'),
   lobby: () => call<Lobby>('/api/lobby'),
   state: () => call<StageState>('/api/state'),

@@ -27,6 +27,14 @@ def _bool(name: str, default: bool) -> bool:
 # Every performance is capped at this length; the observation time sits right after it,
 # so elapsed time = OBSERVATION_TIME - t aligns all melodies by their first note.
 MAX_DURATION_MS = 20000
+# A Performance has between MIN_NOTES and MAX_NOTES notes (at ten taps a second, 20 s is about 200).
+MIN_NOTES = 3
+MAX_NOTES = 400
+MAX_NAME_LENGTH = 24
+MIN_NAME_LENGTH = 2
+NOTE_CODES = range(8)
+# Where the stage and the Participant page are served from. Only these origins may call the API from a browser.
+DEFAULT_CORS_ORIGINS = "https://aneobenjamin.github.io,http://localhost:5173,http://127.0.0.1:5173"
 OBSERVATION_TIME = MAX_DURATION_MS + 1
 # Horizon used by the "notes only" mode: with 2 anchors at 0 and this value, every event is closest to anchor 0.
 NOTES_ONLY_HORIZON = 100 * OBSERVATION_TIME
@@ -49,6 +57,15 @@ class Settings:
     neo4j_user: str = field(default_factory=lambda: _env("NEO4J_USER", "neo4j"))
     neo4j_password: str = field(default_factory=lambda: _env("NEO4J_PASSWORD", "password"))
     neo4j_database: str | None = field(default_factory=lambda: _env("NEO4J_DATABASE"))
+
+    cors_origins: tuple[str, ...] = field(
+        default_factory=lambda: tuple(o.strip().rstrip("/") for o in _env("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",") if o.strip())
+    )
+    # Per client IP and per minute. A whole room often shares one Wi-Fi address (and every phone polls for its
+    # result every 3 s), so these are blunt limits against a flood, not a per-person quota.
+    rate_limit_writes_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_WRITES_PER_MIN", 300))
+    rate_limit_reads_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_READS_PER_MIN", 3000))
+    max_performances_per_event: int = field(default_factory=lambda: _int("MAX_PERFORMANCES_PER_EVENT", 300))
 
     backend: str = field(default_factory=lambda: _env("FASTPATH_BACKEND", "aga"))
     # Never fall back silently to the NumPy simulation: a failed AGA session must show its real error.

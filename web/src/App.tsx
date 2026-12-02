@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { NewEvent } from './pages/NewEvent'
-import { Participant } from './pages/Participant'
+import { Notice, Participant } from './pages/Participant'
+import { useI18n } from './lib/i18n'
 
 const Stage = lazy(() => import('./pages/stage/Stage').then((m) => ({ default: m.Stage })))
 
@@ -21,5 +22,19 @@ export default function App() {
       </Suspense>
     )
   }
-  return <Participant />
+  const joining = /^e\/([A-Za-z0-9]+)\/?$/.exec(path)
+  if (joining) return <Participant eventCode={joining[1].toUpperCase()} />
+  return <NoEvent />
+}
+
+/** Opened without an Event code (the bare address): there is nothing to join yet. */
+function NoEvent() {
+  const { t } = useI18n()
+  return (
+    <Notice title={t('p.noEventTitle')} text={t('p.noEventText')}>
+      <a href="#/novo" className="text-sm text-white/55 underline underline-offset-4">
+        {t('p.noEventPresenter')}
+      </a>
+    </Notice>
+  )
 }

@@ -57,9 +57,24 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # The browser never talks to the database and never holds its credentials: only to the API.
+      # The lock file is left out on purpose: @neo4j-nvl/base lists neo4j-driver as a peer dependency.
+      - name: No database driver or credentials in the web app
+        working-directory: .
+        run: |
+          if git grep -n -I -E 'VITE_NEO4J|neo4j-driver' -- . ':!.github/workflows/ci.yml' ':!web/package-lock.json'; then
+            echo "::error::The web app must not use neo4j-driver or VITE_NEO4J_* (see ticket 05)."
+            exit 1
+          fi
       - run: npm ci
       # `npm run build` runs `tsc -b` (type check) and then the Vite build.
       - run: npm run build
+      - name: No database address in the built bundle
+        run: |
+          if grep -rIl -E 'neo4j\+s?c?://|databases\.neo4j\.io' dist; then
+            echo "::error::The built bundle mentions a database address."
+            exit 1
+          fi
 
   secrets:
     name: Secret scan (gitleaks)

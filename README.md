@@ -93,7 +93,7 @@ Para usar outra porta ou outra senha, defina `NEO4J_TEST_URI`, `NEO4J_TEST_USER`
 
 ```bash
 cd web
-cp .env.example .env.local     # mesma URI/usuário/senha do Aura
+cp .env.example .env.local     # só o endereço da API; o site não guarda credencial nenhuma
 npm install && npm run dev     # http://127.0.0.1:5173  |  palco: http://127.0.0.1:5173/#/palco
 ```
 
@@ -101,12 +101,12 @@ npm install && npm run dev     # http://127.0.0.1:5173  |  palco: http://127.0.0
 
 1. Crie o repositório e faça push na `main`.
 2. Em *Settings > Pages*, escolha **GitHub Actions** como fonte.
-3. Em *Settings > Secrets and variables > Actions*, crie os secrets `VITE_NEO4J_URI`, `VITE_NEO4J_USER` e `VITE_NEO4J_PASSWORD`.
-4. O workflow `.github/workflows/deploy.yml` publica `web/dist` a cada push.
+3. Em *Settings > Secrets and variables > Actions > Variables*, defina `VITE_API_URL` com o endereço da API.
+4. O workflow `.github/workflows/deploy.yml` (manual) publica `web/dist`. O site não leva senha: quem fala com o banco é só a API.
 
 O palco pode rodar direto do Pages, falando com a API local: `https://<usuario>.github.io/<repo>/?api=http://localhost:8000#/palco` (neste repositório, `https://aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco`). O Chrome permite chamar `localhost` a partir de uma página https. Se preferir rodar o palco em `localhost`, defina `VITE_PUBLIC_URL` com a URL do Pages para o QR code apontar para o lugar certo.
 
-> A senha do Aura vai embutida no JavaScript público. É aceitável para uma demo descartável; apague ou troque a senha da instância depois do evento.
+> O navegador só fala com a API. Nenhuma credencial do banco entra no JavaScript público, e o CI falha se o driver do banco ou variáveis de credencial voltarem ao site.
 
 ## Roteiro da apresentação (~15 min)
 
