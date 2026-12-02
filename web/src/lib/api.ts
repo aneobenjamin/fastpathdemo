@@ -18,7 +18,15 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body: unknown = {}) => call<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
+export type PublicEvent = { code: string; title: string; status: 'open' | 'closed'; performances: number }
+export type CreatedEvent = { eventCode: string; presenterCode: string; title: string }
+
 export const api = {
+  createEvent: (title: string) => post<CreatedEvent>('/api/events', { title }),
+  getEvent: (code: string) => call<PublicEvent>(`/api/events/${encodeURIComponent(code)}`),
+  /** The Presenter proves the Presenter code. It travels in a header, never in the URL. */
+  verifyEvent: (code: string, presenterCode: string) =>
+    call<PublicEvent>(`/api/events/${encodeURIComponent(code)}/verify`, { method: 'POST', headers: { 'X-Presenter-Code': presenterCode } }),
   health: () => call<Health>('/api/health'),
   lobby: () => call<Lobby>('/api/lobby'),
   state: () => call<StageState>('/api/state'),

@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
-from app import db, pipeline
+from app import graph, pipeline
 from app.config import Settings, configure
 from app.main import create_app
 
@@ -77,5 +77,5 @@ def client(settings: Settings):
     pipeline._cache.clear()
     with TestClient(create_app(settings)) as api:
         yield api
-    db.close()
+    graph.close()
     configure(None)

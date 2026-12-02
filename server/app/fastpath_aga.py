@@ -12,7 +12,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import db
+from . import graph
 from .config import MODES, settings
 
 warnings.filterwarnings("ignore", message=".*preview feature.*")
@@ -263,4 +263,4 @@ aga = AgaBackend()
 
 def warmup() -> None:
     aga.session()
-    db.ensure_schema()
+    graph.ensure_schema()

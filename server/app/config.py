@@ -122,7 +122,7 @@ class _SettingsProxy:
     """`settings.x` resolves against whatever was injected with `configure()`.
 
     Nothing is read from the environment when a module is imported. Command-line scripts that import
-    `app.db` without starting the API get the environment loaded on first use.
+    `app.graph` without starting the API get the environment loaded on first use.
     """
 
     def __getattr__(self, name: str):

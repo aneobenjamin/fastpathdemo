@@ -6,14 +6,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 
-from app import db  # noqa: E402
+from app import graph  # noqa: E402
 from app.fastpath_aga import GRAPH_NAME, PROJECTION_QUERY, aga  # noqa: E402
 
 t0 = time.time()
 gds = aga.session()
 print(f"sessão pronta em {time.time() - t0:.0f}s")
 
-perfs = db.fetch_performances()
+perfs = graph.fetch_performances()
 print("performances no banco:", len(perfs), "exemplo nodeId:", perfs[0]["nodeId"])
 
 G = gds.graph.project.cypher(GRAPH_NAME, PROJECTION_QUERY, overwrite=True).graph

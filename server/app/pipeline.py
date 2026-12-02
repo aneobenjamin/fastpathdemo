@@ -8,7 +8,7 @@ import traceback
 
 import numpy as np
 
-from . import analytics, db, fastpath_local, i18n, llm
+from . import analytics, fastpath_local, graph, i18n, llm
 from .config import DEFAULT_THRESHOLDS, MODE_LABELS, MODES, settings, verdict
 from .facts import melody_facts, tribe_facts
 from .fastpath_aga import aga
@@ -68,8 +68,8 @@ def _compute_embeddings(performances: list[dict]):
 def run_pipeline() -> None:
     started = time.time()
     _set_step("read")
-    db.ensure_schema()
-    performances = db.fetch_performances()
+    graph.ensure_schema()
+    performances = graph.fetch_performances()
     if len(performances) < 3:
         raise RuntimeError("i18n:min_melodies")
 
@@ -164,7 +164,7 @@ def run_pipeline() -> None:
         for t in tribes
     ]
     similar = [r for mode in MODES for r in results[mode]["similar"]]
-    db.write_results(rows, db_tribes, similar)
+    graph.write_results(rows, db_tribes, similar)
 
     _cache.clear()
     _cache.update({"ids": ids, "results": results, "backend": backend})
@@ -194,8 +194,8 @@ def start_job() -> dict:
 # ---------- state for the stage ----------
 
 def state() -> dict:
-    performances = db.fetch_performances()
-    extra = {r["id"]: r for r in db.run(
+    performances = graph.fetch_performances()
+    extra = {r["id"]: r for r in graph.run(
         "MATCH (p:Performance) RETURN p.id AS id, p.factsJson AS facts, p.generatedText AS generatedText, "
         "p.generatedText_en AS generatedText_en, p.emb_full AS emb"
     )}
@@ -206,13 +206,13 @@ def state() -> dict:
         p["generatedText"] = e.get("generatedText")
         p["generatedText_en"] = e.get("generatedText_en")
         p["emb_full"] = [round(v, 4) for v in e["emb"]] if e.get("emb") else None
-    tribes = db.fetch_tribes()
+    tribes = graph.fetch_tribes()
     for t in tribes:
         t["facts"] = json.loads(t.pop("factsJson", None) or "{}")
     return {
         "performances": performances,
         "tribes": tribes,
-        "similar": db.fetch_similar(),
+        "similar": graph.fetch_similar(),
         "job": job,
         "hasResults": bool(tribes),
     }
@@ -226,7 +226,7 @@ def score_thresholds(mode: str) -> tuple[dict, dict]:
     similar = median score among all top-k neighbour pairs; very = median score of everyone's best neighbour;
     weak = similar minus a band. Env vars SCORE_* pin any of them to a fixed value.
     """
-    scores = db.run("MATCH (:Performance)-[s:SIMILAR_TO {mode: $mode}]->(:Performance) RETURN s.rank AS rank, s.score AS score", mode=mode)
+    scores = graph.run("MATCH (:Performance)-[s:SIMILAR_TO {mode: $mode}]->(:Performance) RETURN s.rank AS rank, s.score AS score", mode=mode)
     reference: dict = {}
     th = dict(DEFAULT_THRESHOLDS)
     if scores:
@@ -244,9 +244,9 @@ def score_thresholds(mode: str) -> tuple[dict, dict]:
 
 def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
     lang = i18n.norm_lang(lang)
-    performances = {p["id"]: p for p in db.fetch_performances()}
+    performances = {p["id"]: p for p in graph.fetch_performances()}
     a, b = performances[a_id], performances[b_id]
-    rel = db.run(
+    rel = graph.run(
         f"""
         MATCH (:Performance {{id: $a}})-[s:SIMILAR_TO {{mode: $mode}}]-(:Performance {{id: $b}})
         RETURN s.cosine AS cosine, s.euclidean AS euclidean, s.score AS score,
@@ -263,7 +263,7 @@ def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
         if rel[0]["explanation"] and v["similar"]:
             return {"text": rel[0]["explanation"], "scores": scores, "verdict": v, "cached": True}
     else:
-        emb = db.fetch_embeddings()
+        emb = graph.fetch_embeddings()
         va, vb = np.array(emb[a_id][mode]), np.array(emb[b_id][mode])
         scale = float(np.median([np.linalg.norm(np.array(v[mode])) for v in emb.values()])) or 1.0
         cosine = float(va @ vb / ((np.linalg.norm(va) * np.linalg.norm(vb)) or 1.0))
@@ -280,7 +280,7 @@ def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
         lang,
     )
     if rel:
-        db.save_explanation(a_id, b_id, mode, text, lang)
+        graph.save_explanation(a_id, b_id, mode, text, lang)
     return {"text": text, "scores": scores, "verdict": v, "cached": False}
 
 
@@ -289,8 +289,8 @@ def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
 def _load_cache() -> None:
     if _cache:
         return
-    performances = db.fetch_performances()
-    emb = db.fetch_embeddings()
+    performances = graph.fetch_performances()
+    emb = graph.fetch_embeddings()
     perfs = [p for p in performances if p["id"] in emb and p.get("x_full") is not None]
     if not perfs:
         raise RuntimeError("i18n:run_first")
@@ -314,21 +314,21 @@ def _load_cache() -> None:
 
 def compose(tribe_id: str) -> dict:
     _load_cache()
-    tribe_rows = db.run("MATCH (t:Tribe {id: $id}) RETURN t {.*} AS t", id=tribe_id)
+    tribe_rows = graph.run("MATCH (t:Tribe {id: $id}) RETURN t {.*} AS t", id=tribe_id)
     if not tribe_rows:
         raise RuntimeError("i18n:tribe_not_found")
     tribe = tribe_rows[0]["t"]
     tribe["facts"] = json.loads(tribe.get("factsJson") or "{}")
     mode = tribe["mode"]
 
-    members = db.run(
+    members = graph.run(
         """
         MATCH (p:Performance)-[:IN_TRIBE {mode: $mode}]->(:Tribe {id: $id})
         RETURN p.id AS id ORDER BY p.isBot, rand() LIMIT 3
         """,
         mode=mode, id=tribe_id,
     )
-    performances = {p["id"]: p for p in db.fetch_performances()}
+    performances = {p["id"]: p for p in graph.fetch_performances()}
     from .notes import CODE_TO_NAME
 
     examples = [
@@ -336,8 +336,8 @@ def compose(tribe_id: str) -> dict:
         for m in members if m["id"] in performances
     ]
     composition = llm.compose(tribe, examples)
-    perf_id = db.create_performance(composition["title"], composition["notes"], is_generated=True, archetype="ia")
-    db.run(
+    perf_id = graph.create_performance(composition["title"], composition["notes"], is_generated=True, archetype="ia")
+    graph.run(
         "MATCH (p:Performance {id: $id}) SET p.generatedText = $text, p.generatedText_en = $text_en, "
         "p.name_en = $title_en, p.composedFor = $tribe",
         id=perf_id, text=composition["text"], text_en=composition["text_en"], title_en=composition["title_en"], tribe=tribe_id,
@@ -346,7 +346,7 @@ def compose(tribe_id: str) -> dict:
     new_perf = {"id": perf_id, "notes": composition["notes"]}
     if _cache.get("backend") == "aga" or (settings.backend == "aga" and aga.status == "ready"):
         try:
-            all_perfs = db.fetch_performances()
+            all_perfs = graph.fetch_performances()
             emb, _ = aga.run(all_perfs, 2, lambda _s: None)
             new_vecs = emb[perf_id]
         except Exception:
@@ -374,8 +374,8 @@ def compose(tribe_id: str) -> dict:
         candidates = [(perf_id, nid, s) for nid, s in neighbors]
         sims.extend(analytics.rerank(ids + [perf_id], matrix, candidates, 5, settings.cosine_weight, m))
 
-    db.run("MATCH (p:Performance {id: $id}) SET p += $props", id=perf_id, props=props)
-    db.run(
+    graph.run("MATCH (p:Performance {id: $id}) SET p += $props", id=perf_id, props=props)
+    graph.run(
         """
         MATCH (p:Performance {id: $id})
         UNWIND $tribes AS t
@@ -384,7 +384,7 @@ def compose(tribe_id: str) -> dict:
         """,
         id=perf_id, tribes=[{"mode": m, "tribe": landed[m]} for m in MODES],
     )
-    db.run(
+    graph.run(
         """
         UNWIND $sims AS s
         MATCH (a:Performance {id: s.source}), (b:Performance {id: s.target})
