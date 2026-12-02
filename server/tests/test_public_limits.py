@@ -86,3 +86,13 @@ def test_any_other_origin_gets_no_cors_permission(client, origin):
 
     assert "access-control-allow-origin" not in preflight.headers
     assert "access-control-allow-origin" not in simple.headers
+
+
+def test_a_flood_of_wrong_presenter_codes_is_cut_before_it_costs_cpu(client):
+    event = create(client)
+    url = f"/api/events/{event['eventCode']}/state"
+    for _ in range(3):
+        assert client.get(url, headers={"X-Presenter-Code": "AAAA-AAAA-AAAA"}).status_code == 403
+
+    assert client.get(url, headers={"X-Presenter-Code": "AAAA-AAAA-AAAA"}).status_code == 429
+    assert client.get(url, headers={"X-Presenter-Code": event["presenterCode"]}).status_code == 429

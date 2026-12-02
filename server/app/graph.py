@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from neo4j import GraphDatabase
 from neo4j.exceptions import ConstraintError
@@ -141,20 +141,6 @@ def fetch_similar() -> list[dict]:
     )
 
 
-def lobby() -> dict:
-    rows = run(
-        """
-        MATCH (p:Performance) WHERE NOT p.isBot AND NOT p.isGenerated
-        WITH p ORDER BY p.createdAt DESC
-        WITH collect(p {.id, .name, .noteCount, createdAt: toString(p.createdAt)}) AS people
-        RETURN size(people) AS count, people[0..24] AS recent
-        """
-    )
-    bots = run("MATCH (p:Performance) WHERE p.isBot RETURN count(p) AS c")[0]["c"]
-    notes = run("MATCH (e:NoteEvent) RETURN count(e) AS c")[0]["c"]
-    return {**rows[0], "bots": bots, "totalNotes": notes}
-
-
 def clear_results() -> None:
     run("MATCH ()-[s:SIMILAR_TO]->() DELETE s")
     run("MATCH (t:Tribe) DETACH DELETE t")
@@ -203,19 +189,6 @@ def save_explanation(source: str, target: str, mode: str, text: str, lang: str =
         mode=mode,
         text=text,
     )
-
-
-def delete_performances(where: str) -> int:
-    rows = run(
-        f"""
-        MATCH (p:Performance) WHERE {where}
-        WITH collect(p.id) AS ids
-        CALL (ids) {{ MATCH (e:NoteEvent) WHERE e.perfId IN ids DETACH DELETE e }}
-        CALL (ids) {{ MATCH (p:Performance) WHERE p.id IN ids DETACH DELETE p }}
-        RETURN size(ids) AS n
-        """
-    )
-    return rows[0]["n"] if rows else 0
 
 
 # ---------------------------------------------------------------------------
@@ -353,3 +326,79 @@ class EventScope:
             id=performance_id,
         )
         return rows[0] if rows else None
+
+    # --- what the Stage reads and what the Presenter controls ------------------------------------
+
+    def lobby(self) -> dict:
+        rows = self.run(
+            """
+            MATCH (p:Performance {eventId: $eventId}) WHERE NOT p.isBot AND NOT p.isGenerated
+            WITH p ORDER BY p.createdAt DESC
+            WITH collect(p {.id, .name, .noteCount, createdAt: toString(p.createdAt)}) AS people
+            RETURN size(people) AS count, people[0..24] AS recent
+            """
+        )
+        bots = self.run("MATCH (p:Performance {eventId: $eventId}) WHERE p.isBot RETURN count(p) AS c")[0]["c"]
+        notes = self.run("MATCH (e:NoteEvent {eventId: $eventId}) RETURN count(e) AS c")[0]["c"]
+        return {**rows[0], "bots": bots, "totalNotes": notes}
+
+    def fetch_performances(self) -> list[dict]:
+        rows = self.run(
+            """
+            MATCH (p:Performance {eventId: $eventId})
+            CALL (p) {
+              MATCH (e:NoteEvent {perfId: p.id, eventId: $eventId})
+              WITH e ORDER BY e.seq
+              RETURN collect({t: e.t, code: e.noteCode}) AS notes
+            }
+            RETURN p {
+              .id, .name, .isBot, .isGenerated, .archetype, .durationMs, .noteCount,
+              .profileTitle, .profileText, .profileTitle_en, .profileText_en, .name_en, .originality,
+              .x_full, .y_full, .x_notes, .y_notes, .tribe_full, .tribe_notes,
+              .factsJson, .generatedText, .generatedText_en, .emb_full,
+              createdAt: toString(p.createdAt)
+            } AS p, notes
+            ORDER BY p.createdAt
+            """
+        )
+        return [{**r["p"], "notes": r["notes"]} for r in rows if r["notes"]]
+
+    def fetch_tribes(self) -> list[dict]:
+        return [r["t"] for r in self.run("MATCH (t:Tribe {eventId: $eventId}) RETURN t {.*} AS t ORDER BY t.mode, t.index")]
+
+    def fetch_similar(self) -> list[dict]:
+        return self.run(
+            """
+            MATCH (a:Performance {eventId: $eventId})-[s:SIMILAR_TO]->(b:Performance {eventId: $eventId})
+            RETURN a.id AS source, b.id AS target, s.mode AS mode, s.rank AS rank,
+                   s.cosine AS cosine, s.euclidean AS euclidean, s.score AS score,
+                   s.explanation AS explanation, s.explanation_en AS explanation_en
+            """
+        )
+
+    def delete_performances(self, which: Literal["all", "echoes", "people"]) -> int:
+        """Deletes this Event's Performances with their notes: all of them, only the Echoes, or only the people."""
+        if which not in ("all", "echoes", "people"):
+            raise ValueError(which)
+        rows = self.run(
+            """
+            MATCH (p:Performance {eventId: $eventId})
+            WHERE $which = 'all' OR ($which = 'echoes' AND p.isBot) OR ($which = 'people' AND NOT p.isBot)
+            WITH collect(p.id) AS ids
+            CALL (ids) { MATCH (e:NoteEvent {eventId: $eventId}) WHERE e.perfId IN ids DETACH DELETE e }
+            CALL (ids) { MATCH (p:Performance {eventId: $eventId}) WHERE p.id IN ids DETACH DELETE p }
+            RETURN size(ids) AS n
+            """,
+            which=which,
+        )
+        return rows[0]["n"] if rows else 0
+
+    def clear_results(self) -> None:
+        """Forgets what the FastPath computed for this Event; the Performances stay."""
+        self.run("MATCH (:Performance {eventId: $eventId})-[s:SIMILAR_TO]->() DELETE s")
+        self.run("MATCH (t:Tribe {eventId: $eventId}) DETACH DELETE t")
+        self.run(
+            "MATCH (p:Performance {eventId: $eventId}) REMOVE p.profileTitle, p.profileText, p.profileTitle_en, "
+            "p.profileText_en, p.tribe_full, p.tribe_notes, p.x_full, p.y_full, p.x_notes, p.y_notes, "
+            "p.originality, p.emb_full, p.emb_notes, p.factsJson"
+        )

@@ -12,12 +12,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import ask as ask_module
-from . import bots, graph, llm, pipeline
+from . import graph, llm, pipeline
 from .config import Settings, configure, load_settings, settings
 from .fastpath_aga import aga
 from .policy import PolicyRouter, include
 from .routes_events import router as events_router
 from .routes_performances import router as performances_router
+from .routes_presenter import router as presenter_router
 
 # The old global routes. Each one leaves this router (and the `legacy` policy) when it becomes Event-aware.
 router = PolicyRouter()
@@ -56,11 +57,6 @@ def delete_session() -> dict:
     return {"deleted": aga.delete_session()}
 
 
-@router.get("/api/lobby", policy="legacy")
-def lobby() -> dict:
-    return graph.lobby()
-
-
 @router.post("/api/run", policy="legacy")
 def run() -> dict:
     return pipeline.start_job()
@@ -69,11 +65,6 @@ def run() -> dict:
 @router.get("/api/job", policy="legacy")
 def job() -> dict:
     return pipeline.job
-
-
-@router.get("/api/state", policy="legacy")
-def state() -> dict:
-    return pipeline.state()
 
 
 class ExplainBody(BaseModel):
@@ -118,37 +109,6 @@ def suggestions(lang: str = "pt") -> list[str]:
     return ask_module.suggestions(lang)
 
 
-class SeedBody(BaseModel):
-    perArchetype: int = 6
-
-
-@router.post("/api/seed", policy="legacy")
-def seed(body: SeedBody) -> dict:
-    graph.ensure_schema()
-    graph.delete_performances("p.isBot")
-    created = [graph.create_performance(b["name"], b["notes"], is_bot=True, archetype=b["archetype"])
-               for b in bots.make_bots(body.perArchetype)]
-    return {"bots": len(created)}
-
-
-class ResetBody(BaseModel):
-    keepBots: bool = True
-
-
-@router.post("/api/reset", policy="legacy")
-def reset(body: ResetBody) -> dict:
-    where = "NOT p.isBot" if body.keepBots else "true"
-    removed = graph.delete_performances(where)
-    graph.clear_results()
-    graph.run(
-        "MATCH (p:Performance) REMOVE p.profileTitle, p.profileText, p.profileTitle_en, p.profileText_en, "
-        "p.tribe_full, p.tribe_notes, p.x_full, p.y_full, p.x_notes, p.y_notes, p.originality"
-    )
-    pipeline.job.update(status="idle", step=None, done=[])
-    pipeline._cache.clear()
-    return {"removed": removed}
-
-
 @asynccontextmanager
 async def _lifespan(_: FastAPI):
     try:
@@ -187,5 +147,6 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     include(app, events_router)
     include(app, performances_router)
+    include(app, presenter_router)
     include(app, router)
     return app

@@ -10,16 +10,12 @@ LEGACY_ROUTES = {
     ("GET", "/api/health"),
     ("POST", "/api/session/warmup"),
     ("DELETE", "/api/session"),
-    ("GET", "/api/lobby"),
     ("POST", "/api/run"),
     ("GET", "/api/job"),
-    ("GET", "/api/state"),
     ("POST", "/api/explain"),
     ("POST", "/api/compose"),
     ("POST", "/api/ask"),
     ("GET", "/api/ask/suggestions"),
-    ("POST", "/api/seed"),
-    ("POST", "/api/reset"),
 }
 
 
@@ -43,6 +39,17 @@ def test_the_event_routes_have_the_right_policy(client):
     assert policies[("POST", "/api/events")] == "public"
     assert policies[("GET", "/api/events/{code}")] == "public"
     assert policies[("POST", "/api/events/{code}/verify")] == "presenter"
+    assert policies[("POST", "/api/events/{code}/performances")] == "public"
+    assert policies[("GET", "/api/events/{code}/performances/{performance_id}/result")] == "public"
+
+
+def test_what_deletes_or_seeds_data_is_never_public_or_legacy(client):
+    policies = route_policies(client.app)
+
+    for method, path in [("GET", "/api/events/{code}/lobby"), ("GET", "/api/events/{code}/state"),
+                         ("POST", "/api/events/{code}/seed"), ("POST", "/api/events/{code}/reset")]:
+        assert policies[(method, path)] == "presenter"
+    assert ("POST", "/api/seed") not in policies and ("POST", "/api/reset") not in policies
 
 
 def test_a_route_without_a_policy_does_not_register():

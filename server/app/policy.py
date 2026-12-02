@@ -12,6 +12,7 @@ from typing import Any, Callable, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from . import events
+from .ratelimit import limit_reads
 
 Policy = Literal["public", "presenter", "legacy"]
 POLICIES: tuple[str, ...] = ("public", "presenter", "legacy")
@@ -36,9 +37,10 @@ class PolicyRouter(APIRouter):
         if policy not in POLICIES:
             raise RouteWithoutPolicy(f"{path}: declare policy= one of {POLICIES}")
         if policy == "presenter":
-            if "{code}" not in path:
-                raise RouteWithoutPolicy(f"{path}: a presenter route needs the Event code as {{code}} in its path")
-            kwargs["dependencies"] = [Depends(require_presenter), *kwargs.get("dependencies", [])]
+            if "{code}" not in self.prefix + path:
+                raise RouteWithoutPolicy(f"{self.prefix}{path}: a presenter route needs the Event code as {{code}} in its path")
+            # Checking the code is slow on purpose (scrypt), so a flood of guesses must be cut before it costs CPU.
+            kwargs["dependencies"] = [Depends(limit_reads), Depends(require_presenter), *kwargs.get("dependencies", [])]
         if kwargs.get("include_in_schema") is False:
             raise RouteWithoutPolicy(f"{path}: a route may not hide from the schema (the policy audit reads it)")
         extra = dict(kwargs.get("openapi_extra") or {})

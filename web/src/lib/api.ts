@@ -54,8 +54,6 @@ export const api = {
     }
   },
   health: () => call<Health>('/api/health'),
-  lobby: () => call<Lobby>('/api/lobby'),
-  state: () => call<StageState>('/api/state'),
   job: () => call<Job>('/api/job'),
   run: () => post<Job>('/api/run'),
   warmup: () => post<{ session: string }>('/api/session/warmup'),
@@ -65,6 +63,20 @@ export const api = {
   compose: (tribeId: string) => post<Composition>('/api/compose', { tribeId }),
   ask: (question: string, lang: Lang) => post<AskResult>('/api/ask', { question, lang }),
   suggestions: (lang: Lang) => call<string[]>(`/api/ask/suggestions?lang=${lang}`),
-  seed: (perArchetype = 6) => post<{ bots: number }>('/api/seed', { perArchetype }),
-  reset: (keepBots = true) => post<{ removed: number }>('/api/reset', { keepBots }),
 }
+
+/** The calls only the Presenter of one Event may make. The Presenter code travels in a header, never in the URL. */
+export function presenterApi(eventCode: string, presenterCode: string) {
+  const base = `/api/events/${encodeURIComponent(eventCode)}`
+  const headers = { 'X-Presenter-Code': presenterCode }
+  const get = <T>(path: string) => call<T>(`${base}${path}`, { headers })
+  const send = <T>(path: string, body: unknown) => call<T>(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+  return {
+    lobby: () => get<Lobby>('/lobby'),
+    state: () => get<StageState>('/state'),
+    seed: (perArchetype = 6) => send<{ bots: number }>('/seed', { perArchetype }),
+    reset: (keepBots = true) => send<{ removed: number }>('/reset', { keepBots }),
+  }
+}
+
+export type PresenterApi = ReturnType<typeof presenterApi>

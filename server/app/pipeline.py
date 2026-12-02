@@ -191,33 +191,6 @@ def start_job() -> dict:
     return job
 
 
-# ---------- state for the stage ----------
-
-def state() -> dict:
-    performances = graph.fetch_performances()
-    extra = {r["id"]: r for r in graph.run(
-        "MATCH (p:Performance) RETURN p.id AS id, p.factsJson AS facts, p.generatedText AS generatedText, "
-        "p.generatedText_en AS generatedText_en, p.emb_full AS emb"
-    )}
-    for p in performances:
-        p.pop("nodeId", None)
-        e = extra.get(p["id"], {})
-        p["facts"] = json.loads(e["facts"]) if e.get("facts") else melody_facts(p["notes"])
-        p["generatedText"] = e.get("generatedText")
-        p["generatedText_en"] = e.get("generatedText_en")
-        p["emb_full"] = [round(v, 4) for v in e["emb"]] if e.get("emb") else None
-    tribes = graph.fetch_tribes()
-    for t in tribes:
-        t["facts"] = json.loads(t.pop("factsJson", None) or "{}")
-    return {
-        "performances": performances,
-        "tribes": tribes,
-        "similar": graph.fetch_similar(),
-        "job": job,
-        "hasResults": bool(tribes),
-    }
-
-
 # ---------- explanation ----------
 
 def score_thresholds(mode: str) -> tuple[dict, dict]:

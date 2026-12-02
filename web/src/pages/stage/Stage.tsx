@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Aurora } from '../../components/Aurora'
 import { LangToggle } from '../../components/LangToggle'
 import { Button, Dot, Logo, Neo4jLogo } from '../../components/ui'
-import { api, API_URL } from '../../lib/api'
+import { api, API_URL, presenterApi, type PresenterApi } from '../../lib/api'
 import { unlockAudio } from '../../lib/audio'
 import { getLang, setLang, useI18n, type Key } from '../../lib/i18n'
 import type { Mode } from '../../lib/types'
@@ -18,9 +18,11 @@ import { useStageData } from './useStageData'
 
 const ACTS = [0, 1, 2, 3, 4, 5, 6] as const
 
-export function Stage() {
+/** The Stage of one Event. The Presenter code was already checked by the gate; `onDenied` sends the Presenter back to it. */
+export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: string; presenterCode: string; onDenied: () => void }) {
   const { t } = useI18n()
-  const data = useStageData()
+  const presenter = useMemo(() => presenterApi(eventCode, presenterCode), [eventCode, presenterCode])
+  const data = useStageData(presenter, onDenied)
   const [act, setAct] = useState(0)
   const [mode, setMode] = useState<Mode>('full')
   const [pair, setPair] = useState<[string, string] | null>(null)
@@ -107,7 +109,7 @@ export function Stage() {
               exit={{ opacity: 0, y: -20, filter: 'blur(10px)' }}
               transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
             >
-              {act === 0 && <Lobby lobby={data.lobby} />}
+              {act === 0 && <Lobby lobby={data.lobby} eventCode={eventCode} />}
               {act === 1 && <Pipeline job={data.job} health={data.health} sample={sample} onRun={run} />}
               {act === 2 && (
                 <GalaxyAct
@@ -139,7 +141,7 @@ export function Stage() {
       </div>
 
       <AnimatePresence>
-        {controls && <Controls onClose={() => setControls(false)} refresh={data.refresh} session={data.health?.session} />}
+        {controls && <Controls onClose={() => setControls(false)} presenter={presenter} refresh={data.refresh} session={data.health?.session} />}
       </AnimatePresence>
     </div>
   )
@@ -154,7 +156,7 @@ function Status({ label, ok, pending }: { label: string; ok: boolean; pending?: 
   )
 }
 
-function Controls({ onClose, refresh, session }: { onClose: () => void; refresh: () => Promise<void>; session?: string }) {
+function Controls({ onClose, presenter, refresh, session }: { onClose: () => void; presenter: PresenterApi; refresh: () => Promise<void>; session?: string }) {
   const { t, err } = useI18n()
   const [msg, setMsg] = useState<string | null>(null)
   const act = (label: string, fn: () => Promise<unknown>) => async () => {
@@ -181,11 +183,11 @@ function Controls({ onClose, refresh, session }: { onClose: () => void; refresh:
       </div>
       <p className="text-sm text-white/50">{t('ctrl.session')} <span className="font-mono">{session ?? '-'}</span></p>
       <Button variant="soft" onClick={act(t('ctrl.warmup'), api.warmup)}>{t('ctrl.warmup')}</Button>
-      <Button variant="soft" onClick={act(t('ctrl.seedShort'), () => api.seed(6))}>{t('ctrl.seed')}</Button>
+      <Button variant="soft" onClick={act(t('ctrl.seedShort'), () => presenter.seed(6))}>{t('ctrl.seed')}</Button>
       <Button variant="soft" onClick={act(t('ctrl.reloadShort'), async () => 'ok')}>{t('ctrl.reload')}</Button>
       <div className="my-2 h-px bg-white/10" />
-      <Button variant="ghost" onClick={act(t('ctrl.clearPeopleShort'), () => api.reset(true))}>{t('ctrl.clearPeople')}</Button>
-      <Button variant="ghost" onClick={act(t('ctrl.clearAll'), () => api.reset(false))}>{t('ctrl.clearAll')}</Button>
+      <Button variant="ghost" onClick={act(t('ctrl.clearPeopleShort'), () => presenter.reset(true))}>{t('ctrl.clearPeople')}</Button>
+      <Button variant="ghost" onClick={act(t('ctrl.clearAll'), () => presenter.reset(false))}>{t('ctrl.clearAll')}</Button>
       <Button variant="ghost" onClick={act(t('ctrl.endSession'), api.deleteSession)}>{t('ctrl.endSession')}</Button>
       <div className="mt-auto space-y-1 font-mono text-[11px] text-white/40">
         <p>{t('ctrl.shortcuts')}</p>
