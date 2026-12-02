@@ -103,6 +103,10 @@ class Settings:
     # Which language-model adapter answers (see ai.py) and how long one call may take before the fallback text is used.
     ai_provider: str = field(default_factory=lambda: _env("AI_PROVIDER", "openai"))
     ai_timeout_seconds: int = field(default_factory=lambda: _int("AI_TIMEOUT_SECONDS", 20))
+    # Gemini on Vertex AI. No API key exists here: the call is authenticated by the service account the server runs as.
+    gcp_project: str | None = field(default_factory=lambda: _env("GOOGLE_CLOUD_PROJECT"))
+    gemini_location: str = field(default_factory=lambda: _env("GEMINI_LOCATION", "global"))
+    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-2.5-flash"))
     openai_api_key: str | None = field(default_factory=lambda: _env("OPENAI_API_KEY"))
     openai_model: str = field(default_factory=lambda: _env("OPENAI_MODEL", "gpt-4.1-mini"))
     openai_base_url: str | None = field(default_factory=lambda: _env("OPENAI_BASE_URL"))
