@@ -4,25 +4,29 @@ import { GraphView } from '../../../components/GraphView'
 import { PersonPicker } from '../../../components/PersonPicker'
 import { PianoRoll } from '../../../components/PianoRoll'
 import { Button, Chip, Gauge, PlayIcon, Spinner, Typewriter } from '../../../components/ui'
-import { api } from '../../../lib/api'
+import type { PresenterApi } from '../../../lib/api'
 import { useI18n } from '../../../lib/i18n'
 import { tribeColor } from '../../../lib/notes'
-import type { Mode, Performance, StageState, Verdict } from '../../../lib/types'
+import type { Explanation, Mode, Performance, StageState, Verdict } from '../../../lib/types'
 import { usePlayback } from '../../../lib/usePlayback'
 import { ModeToggle } from '../ModeToggle'
 import { Empty } from './GalaxyAct'
 
-type Explain = { text: string; scores: { cosine: number; euclidean: number; score: number }; verdict: Verdict }
+type Explain = Explanation
 
 const VERDICT_COLOR: Record<Verdict['level'], string> = { very: '#3DFFB0', similar: '#FFD23F', weak: '#FF9A3D', different: '#FF4F6A' }
 
 export function Duel({
+  presenter,
+  onLimited,
   state,
   mode,
   setMode,
   pair,
   setPair,
 }: {
+  presenter: PresenterApi
+  onLimited: () => void
   state: StageState | null
   mode: Mode
   setMode: (m: Mode) => void
@@ -57,9 +61,12 @@ export function Duel({
     let alive = true
     setExplain(null)
     setLoading(true)
-    api
+    presenter
       .explain(a.id, b.id, mode, lang)
-      .then((r) => alive && setExplain(r))
+      .then((r) => {
+        if (r.llmLimited) onLimited()
+        if (alive) setExplain(r)
+      })
       .catch(() => alive && setExplain(null))
       .finally(() => alive && setLoading(false))
     return () => {

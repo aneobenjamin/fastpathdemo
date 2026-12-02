@@ -3,14 +3,14 @@ import { useState } from 'react'
 import { Galaxy } from '../../../components/Galaxy'
 import { PianoRoll } from '../../../components/PianoRoll'
 import { Button, Chip, PlayIcon, Typewriter } from '../../../components/ui'
-import { api } from '../../../lib/api'
+import type { PresenterApi } from '../../../lib/api'
 import { useI18n } from '../../../lib/i18n'
 import { NOTES, tribeColor } from '../../../lib/notes'
 import type { Composition, StageState } from '../../../lib/types'
 import { usePlayback } from '../../../lib/usePlayback'
 import { Empty } from './GalaxyAct'
 
-export function Compose({ state, refresh }: { state: StageState | null; refresh: () => Promise<void> }) {
+export function Compose({ presenter, onLimited, state, refresh }: { presenter: PresenterApi; onLimited: () => void; state: StageState | null; refresh: () => Promise<void> }) {
   const { t, err, loc, name } = useI18n()
   const tribes = (state?.tribes ?? []).filter((tribe) => tribe.mode === 'full')
   const [tribeId, setTribeId] = useState<string | null>(null)
@@ -28,7 +28,8 @@ export function Compose({ state, refresh }: { state: StageState | null; refresh:
     setResult(null)
     setError(null)
     try {
-      const r = await api.compose(target.id)
+      const r = await presenter.compose(target.id)
+      if (r.llmLimited) onLimited()
       await refresh()
       setResult(r)
       window.setTimeout(() => playback.play(r.notes), 1400)

@@ -6,7 +6,8 @@ import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-from .config import MAX_DURATION_MS, VERDICT_LABELS, settings
+from . import ai
+from .config import MAX_DURATION_MS, VERDICT_LABELS
 from .i18n import note
 from .notes import NAME_TO_CODE, NOTES
 
@@ -29,9 +30,6 @@ LANG_RULE = {
     ),
 }
 
-_client = None
-
-
 class Budget:
     """The language-model calls one Event may still make. `exhausted` tells the run it fell back to rule-based texts."""
 
@@ -45,46 +43,25 @@ class Budget:
         return False
 
 
-def reset() -> None:
-    """Forgets the cached client so the next call uses the current settings."""
-    global _client
-    _client = None
-
-
 def enabled() -> bool:
-    return bool(settings.openai_api_key)
-
-
-def _openai():
-    global _client
-    if _client is None:
-        from openai import OpenAI
-
-        _client = OpenAI(api_key=settings.openai_api_key, base_url=settings.openai_base_url)
-    return _client
+    return ai.enabled()
 
 
 def chat_json(
     task: str, payload: dict, temperature: float = 0.8, lang: str = "both", budget: Budget | None = None
 ) -> dict | None:
+    """Asks the model. None means "use the fallback text": no model, no calls left for this Event, a timeout or an error.
+
+    The prompt is the fixed style, the task and `payload`. Callers build `payload` from one Event's data only; the
+    model never receives settings, keys or anything from another Event.
+    """
     if not enabled():
         return None
     if budget is not None and not budget.take():
         return None
-    try:
-        response = _openai().chat.completions.create(
-            model=settings.openai_model,
-            temperature=temperature,
-            response_format={"type": "json_object"},
-            messages=[
-                {"role": "system", "content": f"{STYLE} {LANG_RULE[lang]}"},
-                {"role": "user", "content": f"{task}\n\nDados (JSON):\n{json.dumps(payload, ensure_ascii=False)}"},
-            ],
-        )
-        return json.loads(response.choices[0].message.content or "{}")
-    except Exception as exc:  # the stage must keep working without the LLM
-        log.warning("LLM falhou: %s", exc)
-        return None
+    system = f"{STYLE} {LANG_RULE[lang]}"
+    user = f"{task}\n\nDados (JSON):\n{json.dumps(payload, ensure_ascii=False)}"
+    return ai.complete_json(system, user, temperature)
 
 
 def _both(item: dict, *fields: str) -> dict:
@@ -228,7 +205,9 @@ _TONE = {
 }
 
 
-def explain(a: dict, b: dict, scores: dict, mode_label: str, verdict: dict, lang: str = "pt") -> str:
+def explain(
+    a: dict, b: dict, scores: dict, mode_label: str, verdict: dict, lang: str = "pt", budget: Budget | None = None
+) -> str:
     """`a` and `b` carry names and facts already rendered in `lang`."""
     label = verdict["label"]
     labels = VERDICT_LABELS[lang]
@@ -251,6 +230,7 @@ def explain(a: dict, b: dict, scores: dict, mode_label: str, verdict: dict, lang
         {"a": a, "b": b, "scores": scores, "veredito": label},
         temperature=0.5,
         lang=lang,
+        budget=budget,
     )
     if result and result.get("text"):
         return result["text"]
@@ -302,7 +282,7 @@ _FALLBACK_SHAPES = {
 }
 
 
-def compose(tribe: dict, examples: list[list[dict]]) -> dict:
+def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = None) -> dict:
     names = [n["name"] for n in NOTES]
     name_en = tribe.get("name_en") or tribe["name"]
     result = chat_json(
@@ -313,6 +293,7 @@ def compose(tribe: dict, examples: list[list[dict]]) -> dict:
         'Responda: {"title": "...", "text": "...", "title_en": "...", "text_en": "...", "notes": [{"note": "C4", "t": 0}]}',
         {"tribe": {k: tribe.get(k) for k in ("name", "description", "name_en", "description_en", "facts")}, "examples": examples},
         temperature=0.9,
+        budget=budget,
     )
     notes = []
     for n in (result or {}).get("notes", []):

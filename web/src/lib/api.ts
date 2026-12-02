@@ -1,6 +1,6 @@
 import type { Lang } from './i18n'
 import type { NoteEvent } from './notes'
-import type { AgaSession, AskResult, Composition, Health, Job, Lobby, Mode, MyResult, StageState, Verdict } from './types'
+import type { AgaSession, AskResult, Composition, Explanation, Health, Job, Lobby, Mode, MyResult, StageState } from './types'
 
 const params = new URLSearchParams(window.location.search)
 export const API_URL = (params.get('api') || import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
@@ -54,11 +54,6 @@ export const api = {
     }
   },
   health: () => call<Health>('/api/health'),
-  explain: (a: string, b: string, mode: Mode, lang: Lang) =>
-    post<{ text: string; scores: { cosine: number; euclidean: number; score: number }; verdict: Verdict }>('/api/explain', { a, b, mode, lang }),
-  compose: (tribeId: string) => post<Composition>('/api/compose', { tribeId }),
-  ask: (question: string, lang: Lang) => post<AskResult>('/api/ask', { question, lang }),
-  suggestions: (lang: Lang) => call<string[]>(`/api/ask/suggestions?lang=${lang}`),
 }
 
 /** The calls only the Presenter of one Event may make. The Presenter code travels in a header, never in the URL. */
@@ -78,6 +73,11 @@ export function presenterApi(eventCode: string, presenterCode: string) {
     reopen: () => send<{ status: string }>('/reopen', {}),
     session: () => get<AgaSession>('/session'),
     warmup: () => send<{ status: string }>('/session/warmup', {}),
+    /** The AI layer of this Event. `llmLimited` is true when the Event used up its model calls and the text is rule-based. */
+    explain: (a: string, b: string, mode: Mode, lang: Lang) => send<Explanation>('/explain', { a, b, mode, lang }),
+    compose: (tribeId: string) => send<Composition>('/compose', { tribeId }),
+    ask: (question: string, lang: Lang) => send<AskResult>('/ask', { question, lang }),
+    suggestions: (lang: Lang) => get<string[]>(`/ask/suggestions?lang=${lang}`),
     endSession: () => call<{ deleted: boolean }>(`${base}/session`, { method: 'DELETE', headers }),
   }
 }

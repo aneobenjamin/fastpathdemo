@@ -14,13 +14,21 @@ log = logging.getLogger(__name__)
 
 # ---------- explanation ----------
 
-def score_thresholds(mode: str) -> tuple[dict, dict]:
+class NotFound(Exception):
+    """A Performance or Tribe that is not in this Event. The message is an i18n key."""
+
+
+def score_thresholds(scope: graph.EventScope, mode: str) -> tuple[dict, dict]:
     """Cut-offs calibrated on this run's KNN output, so 'parecidas' means 'at the level of real neighbours'.
 
     similar = median score among all top-k neighbour pairs; very = median score of everyone's best neighbour;
     weak = similar minus a band. Env vars SCORE_* pin any of them to a fixed value.
     """
-    scores = graph.run("MATCH (:Performance)-[s:SIMILAR_TO {mode: $mode}]->(:Performance) RETURN s.rank AS rank, s.score AS score", mode=mode)
+    scores = scope.run(
+        "MATCH (:Performance {eventId: $eventId})-[s:SIMILAR_TO {mode: $mode}]->(:Performance {eventId: $eventId}) "
+        "RETURN s.rank AS rank, s.score AS score",
+        mode=mode,
+    )
     reference: dict = {}
     th = dict(DEFAULT_THRESHOLDS)
     if scores:
@@ -36,20 +44,24 @@ def score_thresholds(mode: str) -> tuple[dict, dict]:
     return th, reference
 
 
-def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
+def explain(
+    scope: graph.EventScope, a_id: str, b_id: str, mode: str, lang: str = "pt", budget: llm.Budget | None = None
+) -> dict:
     lang = i18n.norm_lang(lang)
-    performances = {p["id"]: p for p in graph.fetch_performances()}
+    performances = {p["id"]: p for p in scope.fetch_performances()}
+    if a_id not in performances or b_id not in performances:
+        raise NotFound("i18n:performance_not_found")
     a, b = performances[a_id], performances[b_id]
-    rel = graph.run(
+    rel = scope.run(
         f"""
-        MATCH (:Performance {{id: $a}})-[s:SIMILAR_TO {{mode: $mode}}]-(:Performance {{id: $b}})
+        MATCH (:Performance {{id: $a, eventId: $eventId}})-[s:SIMILAR_TO {{mode: $mode}}]-(:Performance {{id: $b, eventId: $eventId}})
         RETURN s.cosine AS cosine, s.euclidean AS euclidean, s.score AS score,
                s.{'explanation_en' if lang == 'en' else 'explanation'} AS explanation
         ORDER BY s.score DESC LIMIT 1
         """,
         a=a_id, b=b_id, mode=mode,
     )
-    th, reference = score_thresholds(mode)
+    th, reference = score_thresholds(scope, mode)
     if rel:
         scores = {k: rel[0][k] for k in ("cosine", "euclidean", "score")}
         v = verdict(scores["score"], th, reference, lang)
@@ -57,7 +69,9 @@ def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
         if rel[0]["explanation"] and v["similar"]:
             return {"text": rel[0]["explanation"], "scores": scores, "verdict": v, "cached": True}
     else:
-        emb = graph.fetch_embeddings()
+        emb = scope.fetch_embeddings()
+        if a_id not in emb or b_id not in emb:
+            raise NotFound("i18n:run_first")
         va, vb = np.array(emb[a_id][mode]), np.array(emb[b_id][mode])
         scale = float(np.median([np.linalg.norm(np.array(v[mode])) for v in emb.values()])) or 1.0
         cosine = float(va @ vb / ((np.linalg.norm(va) * np.linalg.norm(vb)) or 1.0))
@@ -72,22 +86,23 @@ def explain(a_id: str, b_id: str, mode: str, lang: str = "pt") -> dict:
         MODE_LABELS[lang][mode],
         v,
         lang,
+        budget,
     )
     if rel:
-        graph.save_explanation(a_id, b_id, mode, text, lang)
+        scope.save_explanation(a_id, b_id, mode, text, lang)
     return {"text": text, "scores": scores, "verdict": v, "cached": False}
 
 
 # ---------- composition ----------
 
-def _load_cache() -> dict:
+def _load_cache(scope: graph.EventScope) -> dict:
     """Rebuilds, from the graph, what composing needs to place a new melody. Nothing is kept in memory."""
-    performances = graph.fetch_performances()
-    emb = graph.fetch_embeddings()
+    performances = scope.fetch_performances()
+    emb = scope.fetch_embeddings()
     perfs = [p for p in performances if p["id"] in emb and p.get("x_full") is not None]
     if not perfs:
-        raise RuntimeError("i18n:run_first")
-    tribe_index = {t["id"]: int(t["index"]) for t in graph.fetch_tribes()}
+        raise NotFound("i18n:run_first")
+    tribe_index = {t["id"]: int(t["index"]) for t in scope.fetch_tribes()}
     ids = [p["id"] for p in perfs]
     results = {}
     for mode in MODES:
@@ -105,40 +120,41 @@ def _load_cache() -> dict:
     return {"ids": ids, "results": results}
 
 
-def compose(tribe_id: str) -> dict:
-    cache = _load_cache()
-    tribe_rows = graph.run("MATCH (t:Tribe {id: $id}) RETURN t {.*} AS t", id=tribe_id)
+def compose(scope: graph.EventScope, tribe_id: str, budget: llm.Budget | None = None) -> dict:
+    cache = _load_cache(scope)
+    tribe_rows = scope.run("MATCH (t:Tribe {id: $id, eventId: $eventId}) RETURN t {.*} AS t", id=tribe_id)
     if not tribe_rows:
-        raise RuntimeError("i18n:tribe_not_found")
+        raise NotFound("i18n:tribe_not_found")
     tribe = tribe_rows[0]["t"]
     tribe["facts"] = json.loads(tribe.get("factsJson") or "{}")
     mode = tribe["mode"]
 
-    members = graph.run(
+    members = scope.run(
         """
-        MATCH (p:Performance)-[:IN_TRIBE {mode: $mode}]->(:Tribe {id: $id})
+        MATCH (p:Performance {eventId: $eventId})-[:IN_TRIBE {mode: $mode}]->(:Tribe {id: $id, eventId: $eventId})
         RETURN p.id AS id ORDER BY p.isBot, rand() LIMIT 3
         """,
         mode=mode, id=tribe_id,
     )
-    performances = {p["id"]: p for p in graph.fetch_performances()}
+    performances = {p["id"]: p for p in scope.fetch_performances()}
     from .notes import CODE_TO_NAME
 
     examples = [
         [{"note": CODE_TO_NAME[n["code"]], "t": round(n["t"])} for n in performances[m["id"]]["notes"]]
         for m in members if m["id"] in performances
     ]
-    composition = llm.compose(tribe, examples)
-    perf_id = graph.create_performance(composition["title"], composition["notes"], is_generated=True, archetype="ia")
-    graph.run(
-        "MATCH (p:Performance {id: $id}) SET p.generatedText = $text, p.generatedText_en = $text_en, "
+    composition = llm.compose(tribe, examples, budget)
+    perf_id = scope.add_performance(composition["title"], composition["notes"], is_generated=True, archetype="ia")
+    if perf_id is None:
+        raise NotFound("i18n:event_not_found")
+    scope.run(
+        "MATCH (p:Performance {id: $id, eventId: $eventId}) SET p.generatedText = $text, p.generatedText_en = $text_en, "
         "p.name_en = $title_en, p.composedFor = $tribe",
         id=perf_id, text=composition["text"], text_en=composition["text_en"], title_en=composition["title_en"], tribe=tribe_id,
     )
 
     new_perf = {"id": perf_id, "notes": composition["notes"]}
-    # Legacy and global until ticket 12 scopes the AI layer per Event: the new melody is always placed with the
-    # NumPy embedding (a single melody; a whole AGA run per composition would bill a session for nothing).
+    # The new melody is always placed with the NumPy embedding (a single melody; a whole AGA run per composition would bill a session for nothing).
     new_vecs = {m: fastpath_local.embed_all([new_perf], settings.fastpath(m))[perf_id] for m in MODES}
 
     ids = cache["ids"]
@@ -160,20 +176,20 @@ def compose(tribe_id: str) -> dict:
         candidates = [(perf_id, nid, s) for nid, s in neighbors]
         sims.extend(analytics.rerank(ids + [perf_id], matrix, candidates, 5, settings.cosine_weight, m))
 
-    graph.run("MATCH (p:Performance {id: $id}) SET p += $props", id=perf_id, props=props)
-    graph.run(
+    scope.run("MATCH (p:Performance {id: $id, eventId: $eventId}) SET p += $props", id=perf_id, props=props)
+    scope.run(
         """
-        MATCH (p:Performance {id: $id})
+        MATCH (p:Performance {id: $id, eventId: $eventId})
         UNWIND $tribes AS t
-        MATCH (tr:Tribe {id: t.tribe})
+        MATCH (tr:Tribe {id: t.tribe, eventId: $eventId})
         CREATE (p)-[:IN_TRIBE {mode: t.mode}]->(tr)
         """,
         id=perf_id, tribes=[{"mode": m, "tribe": landed[m]} for m in MODES],
     )
-    graph.run(
+    scope.run(
         """
         UNWIND $sims AS s
-        MATCH (a:Performance {id: s.source}), (b:Performance {id: s.target})
+        MATCH (a:Performance {id: s.source, eventId: $eventId}), (b:Performance {id: s.target, eventId: $eventId})
         CREATE (a)-[:SIMILAR_TO {mode: s.mode, rank: s.rank, cosine: s.cosine, euclidean: s.euclidean, score: s.score}]->(b)
         """,
         sims=sims,

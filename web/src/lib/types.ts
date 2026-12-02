@@ -142,6 +142,7 @@ export type Composition = {
   x: number
   y: number
   neighbors: Similar[]
+  llmLimited?: boolean
 }
 
 export type Verdict = {
@@ -159,6 +160,15 @@ export type AskResult = {
   cypher: string
   rows: Record<string, unknown>[]
   answer: string
+  llmLimited?: boolean
+}
+
+export type Explanation = {
+  text: string
+  scores: { cosine: number; euclidean: number; score: number }
+  verdict: Verdict
+  cached: boolean
+  llmLimited?: boolean
 }
 
 /** What a Participant sees about their own Performance. */

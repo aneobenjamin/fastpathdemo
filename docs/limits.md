@@ -6,10 +6,11 @@ Todos os limites que protegem a conta do dono ficam aqui, num lugar só. São va
 | --- | --- | --- | --- |
 | `MAX_AGA_SESSIONS` | `3` | AGA sessions vivas ao mesmo tempo, somando todos os Events (conta também as que já existem na Aura com o nosso prefixo) | Presenter: a rodada recusa com "sessões AGA demais ativas" |
 | `MAX_EVENTS_PER_DAY` | `10` | Events criados em qualquer janela de 24 h, todos os Presenters juntos | Quem cria: "limite de Events por dia atingido" (429) |
-| `MAX_PERFORMANCES_PER_EVENT` | `300` | Performances (melodias) de um Event | Participant: "este Event está lotado" (409) |
+| `MAX_PERFORMANCES_PER_EVENT` | `300` | Performances (melodias) de um Event: das pessoas no envio, e de todos os tipos (pessoas, Ecos e composições da IA) ao compor | Participant: "este Event está lotado" (409). Presenter ao compor: o mesmo aviso |
 | `GDS_SESSION_TTL_MIN` | `30` | Tempo **ocioso** de uma AGA session (a Aura apaga, e o servidor também) | A sessão some; a próxima rodada cria outra |
 | `AGA_MAX_TOTAL_MINUTES` | `240` | Tempo **total** de vida de uma AGA session (4 h), mesmo em uso | A sessão é encerrada (depois de uma rodada em andamento) |
-| `MAX_LLM_CALLS_PER_EVENT` | `200` | Chamadas ao modelo de linguagem por Event, para sempre | Presenter: aviso no Stage, e os textos passam a ser os de reserva |
+| `MAX_LLM_CALLS_PER_EVENT` | `200` | Chamadas ao modelo de linguagem por Event, para sempre (rodadas, perguntas, explicações e composições gastam do mesmo saldo) | Presenter: aviso no Stage, e os textos passam a ser os de reserva |
+| `AI_TIMEOUT_SECONDS` | `20` | Tempo máximo de uma chamada ao modelo | Os textos de reserva aparecem no lugar da resposta que não veio |
 | `AGA_SWEEP_SECONDS` | `60` | De quanto em quanto tempo o servidor procura sessões vencidas | nada (só a precisão dos tempos acima) |
 | `EVENT_RETENTION_DAYS` | `90` | Dias sem uso até um Event ser apagado | Event expirado responde como inexistente |
 | `RATE_LIMIT_WRITES_PER_MIN` | `300` | Escritas por minuto, por endereço IP | "Muitas tentativas" (429) |

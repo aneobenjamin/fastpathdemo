@@ -1,4 +1,9 @@
-"""Natural-language questions answered through a fixed catalog of parameterized Cypher queries."""
+"""Natural-language questions answered through a fixed catalog of parameterized Cypher queries.
+
+Every query reads ONE Event: each Performance, Tribe and NoteEvent pattern carries `eventId: $eventId`, and the
+queries only run through `EventScope.run`, which injects it. The language model never writes Cypher: it picks one
+of these queries and words the answer from the rows. A test checks every pattern of the catalog.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +11,8 @@ import re
 import unicodedata
 
 from . import graph, i18n, llm
+
+E = "eventId: $eventId"
 
 # By default only people count; $include_bots opens the queries to the echo bots and AI compositions.
 HUMAN = "($include_bots OR (NOT p.isBot AND NOT coalesce(p.isGenerated, false)))"
@@ -21,7 +28,7 @@ CATALOG = {
         "description": "Pessoas com melodias mais originais (longe de todo mundo)",
         "params": [],
         "cypher": f"""
-            MATCH (p:Performance) WHERE {HUMAN} AND p.originality IS NOT NULL
+            MATCH (p:Performance {{{E}}}) WHERE {HUMAN} AND p.originality IS NOT NULL
             RETURN p.name AS person, p.originality AS originality, p.profileTitle AS profile
             ORDER BY originality DESC LIMIT 3""",
     },
@@ -29,7 +36,7 @@ CATALOG = {
         "description": "As duas pessoas com melodias mais parecidas entre si",
         "params": [],
         "cypher": f"""
-            MATCH (p:Performance)-[s:SIMILAR_TO {{mode: 'full'}}]->(q:Performance)
+            MATCH (p:Performance {{{E}}})-[s:SIMILAR_TO {{mode: 'full'}}]->(q:Performance {{{E}}})
             WHERE {HUMAN} AND {HUMAN_Q} AND p.id < q.id
             RETURN p.name AS person1, q.name AS person2, s.cosine AS cosine, s.euclidean AS euclidean, s.score AS score
             ORDER BY score DESC LIMIT 3""",
@@ -37,9 +44,9 @@ CATALOG = {
     "soulmate": {
         "description": "Quem tocou mais parecido com uma pessoa específica",
         "params": ["name"],
-        "cypher": """
-            MATCH (p:Performance) WHERE toLower(p.name) CONTAINS toLower($name)
-            MATCH (p)-[s:SIMILAR_TO {mode: 'full'}]->(q:Performance)
+        "cypher": f"""
+            MATCH (p:Performance {{{E}}}) WHERE toLower(p.name) CONTAINS toLower($name)
+            MATCH (p)-[s:SIMILAR_TO {{mode: 'full'}}]->(q:Performance {{{E}}})
             RETURN p.name AS person, q.name AS similar_to, q.isBot AS is_bot, s.cosine AS cosine, s.score AS score
             ORDER BY s.rank LIMIT 3""",
     },
@@ -47,15 +54,15 @@ CATALOG = {
         "description": "Em qual tribo uma pessoa caiu e quem mais está nela",
         "params": ["name"],
         "cypher": f"""
-            MATCH (p:Performance)-[:IN_TRIBE {{mode: 'full'}}]->(t:Tribe) WHERE toLower(p.name) CONTAINS toLower($name)
-            OPTIONAL MATCH (o:Performance)-[:IN_TRIBE {{mode: 'full'}}]->(t) WHERE o <> p AND {HUMAN_O}
+            MATCH (p:Performance {{{E}}})-[:IN_TRIBE {{mode: 'full'}}]->(t:Tribe {{{E}}}) WHERE toLower(p.name) CONTAINS toLower($name)
+            OPTIONAL MATCH (o:Performance {{{E}}})-[:IN_TRIBE {{mode: 'full'}}]->(t) WHERE o <> p AND {HUMAN_O}
             RETURN p.name AS person, t.name AS tribe, t.description AS description, collect(o.name)[0..8] AS peers""",
     },
     "tribes_summary": {
         "description": "Visão geral das tribos: nome, tamanho e velocidade média",
         "params": [],
-        "cypher": """
-            MATCH (t:Tribe {mode: 'full'})<-[:IN_TRIBE {mode: 'full'}]-(p:Performance)
+        "cypher": f"""
+            MATCH (t:Tribe {{{E}, mode: 'full'}})<-[:IN_TRIBE {{mode: 'full'}}]-(p:Performance {{{E}}})
             RETURN t.name AS tribe, t.description AS description, count(p) AS members,
                    sum(CASE WHEN p.isBot THEN 0 ELSE 1 END) AS people, round(avg(p.notesPerSecond), 2) AS notes_per_second
             ORDER BY members DESC""",
@@ -63,8 +70,8 @@ CATALOG = {
     "fastest_tribe": {
         "description": "Qual tribo toca mais rápido (ou mais devagar)",
         "params": [],
-        "cypher": """
-            MATCH (t:Tribe {mode: 'full'})<-[:IN_TRIBE {mode: 'full'}]-(p:Performance)
+        "cypher": f"""
+            MATCH (t:Tribe {{{E}, mode: 'full'}})<-[:IN_TRIBE {{mode: 'full'}}]-(p:Performance {{{E}}})
             RETURN t.name AS tribe, round(avg(p.notesPerSecond), 2) AS notes_per_second, count(p) AS members
             ORDER BY notes_per_second DESC""",
     },
@@ -72,7 +79,7 @@ CATALOG = {
         "description": "Quem tocou mais rápido e quem tocou mais devagar",
         "params": [],
         "cypher": f"""
-            MATCH (p:Performance) WHERE {HUMAN} AND p.notesPerSecond IS NOT NULL
+            MATCH (p:Performance {{{E}}}) WHERE {HUMAN} AND p.notesPerSecond IS NOT NULL
             WITH p ORDER BY p.notesPerSecond DESC
             WITH collect(p {{.name, .notesPerSecond, .noteCount}}) AS ps
             RETURN ps[0..3] AS fastest, reverse(ps)[0..3] AS slowest""",
@@ -81,16 +88,16 @@ CATALOG = {
         "description": "A nota mais tocada pelo público",
         "params": [],
         "cypher": f"""
-            MATCH (e:NoteEvent)-[:OF_NOTE]->(n:Note)
-            MATCH (p:Performance {{id: e.perfId}}) WHERE {HUMAN}
+            MATCH (e:NoteEvent {{{E}}})-[:OF_NOTE]->(n:Note)
+            MATCH (p:Performance {{id: e.perfId, {E}}}) WHERE {HUMAN}
             RETURN n.label AS note, count(*) AS times ORDER BY times DESC LIMIT 8""",
     },
     "compare": {
         "description": "Quão parecidas são as melodias de duas pessoas específicas",
         "params": ["name1", "name2"],
-        "cypher": """
-            MATCH (a:Performance) WHERE toLower(a.name) CONTAINS toLower($name1) WITH a LIMIT 1
-            MATCH (b:Performance) WHERE toLower(b.name) CONTAINS toLower($name2) AND b <> a WITH a, b LIMIT 1
+        "cypher": f"""
+            MATCH (a:Performance {{{E}}}) WHERE toLower(a.name) CONTAINS toLower($name1) WITH a LIMIT 1
+            MATCH (b:Performance {{{E}}}) WHERE toLower(b.name) CONTAINS toLower($name2) AND b <> a WITH a, b LIMIT 1
             RETURN a.name AS person1, b.name AS person2,
                    vector.similarity.cosine(a.emb_full, b.emb_full) AS normalized_cosine,
                    a.tribe_full = b.tribe_full AS same_tribe""",
@@ -99,9 +106,9 @@ CATALOG = {
         "description": "Números gerais da demo: pessoas, notas, tribos",
         "params": [],
         "cypher": f"""
-            MATCH (p:Performance) WHERE {HUMAN}
+            MATCH (p:Performance {{{E}}}) WHERE {HUMAN}
             WITH count(p) AS people, sum(p.noteCount) AS notes
-            OPTIONAL MATCH (t:Tribe {{mode: 'full'}})
+            OPTIONAL MATCH (t:Tribe {{{E}, mode: 'full'}})
             RETURN people, notes, count(t) AS tribes""",
     },
 }
@@ -170,13 +177,13 @@ def _route_by_keywords(question: str) -> tuple[str, dict]:
     return "numbers", {}
 
 
-def _english_rows(rows: list[dict]) -> list[dict]:
+def _english_rows(scope: graph.EventScope, rows: list[dict]) -> list[dict]:
     """Swaps Portuguese text stored in the graph (tribe names, descriptions, profiles) for its English version."""
-    pairs = graph.run(
+    pairs = scope.run(
         """
-        MATCH (t:Tribe) RETURN t.name AS pt, t.name_en AS en
-        UNION MATCH (t:Tribe) RETURN t.description AS pt, t.description_en AS en
-        UNION MATCH (p:Performance) RETURN p.profileTitle AS pt, p.profileTitle_en AS en
+        MATCH (t:Tribe {eventId: $eventId}) RETURN t.name AS pt, t.name_en AS en
+        UNION MATCH (t:Tribe {eventId: $eventId}) RETURN t.description AS pt, t.description_en AS en
+        UNION MATCH (p:Performance {eventId: $eventId}) RETURN p.profileTitle AS pt, p.profileTitle_en AS en
         """
     )
     lookup = {r["pt"]: r["en"] for r in pairs if r["pt"] and r["en"]}
@@ -195,7 +202,7 @@ def _english_rows(rows: list[dict]) -> list[dict]:
     return [swap(r) for r in rows]
 
 
-def ask(question: str, lang: str = "pt") -> dict:
+def ask(scope: graph.EventScope, question: str, lang: str = "pt", budget: llm.Budget | None = None) -> dict:
     lang = i18n.norm_lang(lang)
     catalog = {k: {"description": v["description"], "params": v["params"]} for k, v in CATALOG.items()}
     routed = llm.chat_json(
@@ -206,6 +213,7 @@ def ask(question: str, lang: str = "pt") -> dict:
         {"pergunta": question, "catalogo": catalog},
         temperature=0,
         lang="pt",
+        budget=budget,
     )
     query_id, params = (routed or {}).get("queryId"), (routed or {}).get("params") or {}
     include_bots = bool(params.get("include_bots")) or bool(INCLUDE_BOTS.search(_plain(question)))
@@ -213,9 +221,9 @@ def ask(question: str, lang: str = "pt") -> dict:
         query_id, params = _route_by_keywords(question)
     spec = CATALOG[query_id]
     params = {p: str(params.get(p, "")) for p in spec["params"]}
-    rows = graph.run(spec["cypher"], include_bots=include_bots, **params)
+    rows = scope.run(spec["cypher"], include_bots=include_bots, **params)
     if lang == "en" and rows:
-        rows = _english_rows(rows)
+        rows = _english_rows(scope, rows)
     params["include_bots"] = include_bots
 
     bots_hint = {
@@ -229,6 +237,7 @@ def ask(question: str, lang: str = "pt") -> dict:
         {"pergunta": question, "resultado": rows, "incluiu_robos": include_bots},
         temperature=0.7,
         lang=lang,
+        budget=budget,
     )
     text = (answer or {}).get("answer") or _fallback_answer(query_id, rows, lang)
     return {"question": question, "queryId": query_id, "params": params, "cypher": spec["cypher"].strip(), "rows": rows, "answer": text}

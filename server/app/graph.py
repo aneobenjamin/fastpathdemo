@@ -48,120 +48,13 @@ def ensure_schema() -> None:
     )
 
 
-CREATE_PERFORMANCE = """
-CREATE (p:Performance {
-  id: $id, name: $name, createdAt: datetime(), durationMs: $durationMs,
-  noteCount: size($notes), obsTime: $obsTime,
-  isBot: $isBot, isGenerated: $isGenerated, archetype: $archetype
-})
-WITH p
-UNWIND range(0, size($notes) - 1) AS i
-WITH p, i, $notes[i] AS n
-MATCH (note:Note {code: n.code})
-CREATE (e:NoteEvent {t: n.t, noteCode: n.code, seq: i, perfId: p.id})
-CREATE (e)-[:OF_NOTE]->(note)
-WITH p, e ORDER BY e.seq
-WITH p, collect(e) AS events
-CALL (p, events) {
-  WITH p, events[0] AS first
-  CREATE (p)-[:FIRST_EVENT]->(first)
-}
-CALL (events) {
-  UNWIND range(0, size(events) - 2) AS i
-  WITH events[i] AS a, events[i + 1] AS b
-  CREATE (a)-[:NEXT_EVENT]->(b)
-}
-RETURN p.id AS id
-"""
-
-
-def create_performance(
-    name: str,
-    notes: list[dict],
-    *,
-    is_bot: bool = False,
-    is_generated: bool = False,
-    archetype: str | None = None,
-    perf_id: str | None = None,
-) -> str:
-    perf_id = perf_id or str(uuid.uuid4())
-    notes = sorted(notes, key=lambda n: n["t"])
-    run(
-        CREATE_PERFORMANCE,
-        id=perf_id,
-        name=name,
-        notes=[{"t": float(n["t"]), "code": int(n["code"])} for n in notes],
-        durationMs=float(notes[-1]["t"]) if notes else 0.0,
-        obsTime=float(OBSERVATION_TIME),
-        isBot=is_bot,
-        isGenerated=is_generated,
-        archetype=archetype,
-    )
-    return perf_id
-
-
-def fetch_performances() -> list[dict]:
-    rows = run(
-        """
-        MATCH (p:Performance)
-        CALL (p) {
-          MATCH (e:NoteEvent {perfId: p.id})
-          WITH e ORDER BY e.seq
-          RETURN collect({t: e.t, code: e.noteCode}) AS notes
-        }
-        RETURN p {
-          .id, .name, .isBot, .isGenerated, .archetype, .durationMs, .noteCount,
-          .profileTitle, .profileText, .profileTitle_en, .profileText_en, .name_en, .originality,
-          .x_full, .y_full, .x_notes, .y_notes, .tribe_full, .tribe_notes,
-          createdAt: toString(p.createdAt), nodeId: id(p)
-        } AS p, notes
-        ORDER BY p.createdAt
-        """
-    )
-    return [{**r["p"], "notes": r["notes"]} for r in rows if r["notes"]]
-
-
-def fetch_embeddings() -> dict[str, dict[str, list[float]]]:
-    rows = run("MATCH (p:Performance) WHERE p.emb_full IS NOT NULL RETURN p.id AS id, p.emb_full AS full, p.emb_notes AS notes")
-    return {r["id"]: {"full": r["full"], "notes": r["notes"]} for r in rows}
-
-
-def fetch_tribes() -> list[dict]:
-    return [r["t"] for r in run("MATCH (t:Tribe) RETURN t {.*} AS t ORDER BY t.mode, t.index")]
-
-
-def fetch_similar() -> list[dict]:
-    return run(
-        """
-        MATCH (a:Performance)-[s:SIMILAR_TO]->(b:Performance)
-        RETURN a.id AS source, b.id AS target, s.mode AS mode, s.rank AS rank,
-               s.cosine AS cosine, s.euclidean AS euclidean, s.score AS score,
-               s.explanation AS explanation, s.explanation_en AS explanation_en
-        """
-    )
-
-
-def save_explanation(source: str, target: str, mode: str, text: str, lang: str = "pt") -> None:
-    prop = "explanation_en" if lang == "en" else "explanation"
-    run(
-        f"""
-        MATCH (:Performance {{id: $a}})-[s:SIMILAR_TO {{mode: $mode}}]-(:Performance {{id: $b}})
-        SET s.{prop} = $text
-        """,
-        a=source,
-        b=target,
-        mode=mode,
-        text=text,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Events
 #
 # Everything below works on ONE Event. `EventScope.run` is the only way these queries reach the database:
 # it injects `$eventId` and refuses a query that does not use it, so a forgotten filter cannot leak
-# another Event's data. The queries above this line are the older, global ones; they move behind a scope
-# as each route becomes Event-aware, and a test lists the routes that still use them.
+# another Event's data. No global query is left: the only ones that look across Events are the two below
+# (cleanup and the daily creation limit) and the health check.
 # ---------------------------------------------------------------------------
 
 # No 0/1/I/L/O, so a code read aloud or from a projected QR is hard to mistype.
@@ -399,6 +292,30 @@ class EventScope:
 
     def fetch_tribes(self) -> list[dict]:
         return [r["t"] for r in self.run("MATCH (t:Tribe {eventId: $eventId}) RETURN t {.*} AS t ORDER BY t.mode, t.index")]
+
+    def performance_count(self) -> int:
+        """Every kind of Performance in this Event: people, Echoes and AI compositions."""
+        return self.run("MATCH (p:Performance {eventId: $eventId}) RETURN count(p) AS n")[0]["n"]
+
+    def fetch_embeddings(self) -> dict[str, dict[str, list[float]]]:
+        rows = self.run(
+            "MATCH (p:Performance {eventId: $eventId}) WHERE p.emb_full IS NOT NULL "
+            "RETURN p.id AS id, p.emb_full AS full, p.emb_notes AS notes"
+        )
+        return {r["id"]: {"full": r["full"], "notes": r["notes"]} for r in rows}
+
+    def save_explanation(self, source: str, target: str, mode: str, text: str, lang: str = "pt") -> None:
+        prop = "explanation_en" if lang == "en" else "explanation"
+        self.run(
+            f"""
+            MATCH (:Performance {{id: $a, eventId: $eventId}})-[s:SIMILAR_TO {{mode: $mode}}]-(:Performance {{id: $b, eventId: $eventId}})
+            SET s.{prop} = $text
+            """,
+            a=source,
+            b=target,
+            mode=mode,
+            text=text,
+        )
 
     def fetch_similar(self) -> list[dict]:
         return self.run(
