@@ -2,8 +2,12 @@ import type { Lang } from './i18n'
 import type { NoteEvent } from './notes'
 import type { AgaSession, AskResult, Composition, Explanation, Health, Job, Lobby, Mode, MyResult, StageState } from './types'
 
-const params = new URLSearchParams(window.location.search)
-export const API_URL = (params.get('api') || import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+// In production this page is served by the API itself, so the calls go to the same origin (an empty prefix).
+// `?api=` would let a link make this page talk to a stranger's server (and the Presenter type the Presenter code
+// into it), so only a development build reads it. `VITE_API_URL` is fixed at build time, never by the visitor.
+const fromQuery = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('api') : null
+const devDefault = import.meta.env.DEV ? 'http://localhost:8000' : ''
+export const API_URL = (fromQuery || import.meta.env.VITE_API_URL || devDefault).replace(/\/$/, '')
 
 export class ApiError extends Error {
   status: number

@@ -119,7 +119,7 @@ export function Stage({ eventCode, presenterCode, onDenied }: { eventCode: strin
 
         {!data.online && (
           <div className="mx-10 mb-4 rounded-2xl bg-[#FF3D71]/15 px-5 py-3 text-sm text-[#FF9AB3] ring-1 ring-[#FF3D71]/40">
-            {t('stage.offlineA')} <span className="font-mono">{API_URL}</span>. {t('stage.offlineB')} <span className="font-mono">uvicorn app.main:app</span> {t('stage.offlineC')}
+            {t('stage.offlineA')} <span className="font-mono">{API_URL || window.location.origin}</span>. {t('stage.offlineB')} <span className="font-mono">uvicorn app.main:app</span> {t('stage.offlineC')}
           </div>
         )}
 

@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import aga_sessions, ai, graph, llm
+from . import aga_sessions, ai, graph, llm, static
 from .config import Settings, configure, load_settings, settings
 from .policy import PolicyRouter, include
 from .routes_ai import router as ai_router
@@ -62,7 +62,8 @@ def create_app(config: Settings | None = None) -> FastAPI:
     configure(config if config is not None else load_settings())
 
     app = FastAPI(title="FastPath Music", lifespan=_lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"])
+    if settings.cors_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"])
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):
@@ -70,16 +71,12 @@ def create_app(config: Settings | None = None) -> FastAPI:
         problems = [{"where": ".".join(str(part) for part in e["loc"][1:]), "type": e["type"]} for e in exc.errors()]
         return JSONResponse(status_code=422, content={"detail": "i18n:invalid_input", "problems": problems})
 
-    @app.middleware("http")
-    async def private_network_access(request: Request, call_next):
-        # Lets the GitHub Pages stage (https) call this server on localhost.
-        response = await call_next(request)
-        response.headers["Access-Control-Allow-Private-Network"] = "true"
-        return response
-
     include(app, events_router)
     include(app, performances_router)
     include(app, presenter_router)
     include(app, ai_router)
     include(app, router)
+    # Last: the front answers whatever the API does not (a mount is matched after every route above).
+    if settings.web_dist:
+        static.mount_front(app, settings.web_dist)
     return app

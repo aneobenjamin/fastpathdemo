@@ -26,7 +26,8 @@ TEST_URI = os.getenv("NEO4J_TEST_URI", "bolt://localhost:7687")
 TEST_USER = os.getenv("NEO4J_TEST_USER", "neo4j")
 TEST_PASSWORD = os.getenv("NEO4J_TEST_PASSWORD", "testpassword")
 
-PAGES_ORIGIN = "https://aneobenjamin.github.io"
+# The Vite dev server: the only browser origin besides the API itself that a test lets in.
+DEV_ORIGIN = "http://localhost:5173"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -45,7 +46,8 @@ def make_settings(**overrides) -> Settings:
         openai_api_key=None,
         openai_base_url=None,
         gcp_project=None,
-        cors_origins=(PAGES_ORIGIN,),
+        cors_origins=(DEV_ORIGIN,),
+        web_dist=None,
         rate_limit_writes_per_min=300,
         rate_limit_reads_per_min=3000,
         max_performances_per_event=300,
