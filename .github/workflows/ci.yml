@@ -69,12 +69,42 @@ jobs:
       - run: npm ci
       # `npm run build` runs `tsc -b` (type check) and then the Vite build.
       - run: npm run build
+      # The production page serves from the same origin as the API: it must not read ?api= (a link could point it at a
+      # stranger's server). Only the development build does.
+      - name: The production bundle does not read ?api=
+        run: |
+          if grep -rIl -E 'get\(["'"'"'`]api["'"'"'`]\)' dist; then
+            echo "::error::The production bundle reads the api query parameter."
+            exit 1
+          fi
       - name: No database address in the built bundle
         run: |
           if grep -rIl -E 'neo4j\+s?c?://|databases\.neo4j\.io' dist; then
             echo "::error::The built bundle mentions a database address."
             exit 1
           fi
+
+  image:
+    name: Image (API + front)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t fastpath-music .
+      - name: The image holds no credential file and no database address
+        run: |
+          docker run --rm --entrypoint sh fastpath-music -c '
+            ls -A /app
+            test ! -e /app/.env && test -z "$(find /app -name ".env*" -o -name "credentials*" -o -name "handoff*")" || exit 1
+            if grep -rIl -E "neo4j\+s?c?://|databases\.neo4j\.io|VITE_NEO4J" /app/web; then exit 1; fi'
+      - name: It serves the front and the API from one address
+        run: |
+          docker run -d --name fp -p 8080:8080 fastpath-music
+          # There is no database here: the server waits a while for it at startup and a health call takes ~35 s.
+          for i in $(seq 1 120); do curl -fsS localhost:8080/ >/dev/null && break; sleep 1; done
+          curl -fsS localhost:8080/ | grep -q 'id="root"'
+          curl -fsS --max-time 120 localhost:8080/api/health | grep -q '"neo4j"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/nope)" = 404
+          docker logs fp
 
   secrets:
     name: Secret scan (gitleaks)

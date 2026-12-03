@@ -33,11 +33,18 @@ MAX_NOTES = 400
 MAX_NAME_LENGTH = 24
 MIN_NAME_LENGTH = 2
 NOTE_CODES = range(8)
-# Where the stage and the Participant page are served from. Only these origins may call the API from a browser.
-DEFAULT_CORS_ORIGINS = "https://aneobenjamin.github.io,http://localhost:5173,http://127.0.0.1:5173"
 OBSERVATION_TIME = MAX_DURATION_MS + 1
 # Horizon used by the "notes only" mode: with 2 anchors at 0 and this value, every event is closest to anchor 0.
 NOTES_ONLY_HORIZON = 100 * OBSERVATION_TIME
+
+
+def _default_web_dist() -> str | None:
+    """WEB_DIST, or the repo's `web/dist` when it has been built, so a local run serves the front too."""
+    configured = _env("WEB_DIST")
+    if configured:
+        return configured
+    built = Path(__file__).resolve().parents[2] / "web" / "dist"
+    return str(built) if (built / "index.html").is_file() else None
 
 
 @dataclass(frozen=True)
@@ -58,9 +65,13 @@ class Settings:
     neo4j_password: str = field(default_factory=lambda: _env("NEO4J_PASSWORD", "password"))
     neo4j_database: str | None = field(default_factory=lambda: _env("NEO4J_DATABASE"))
 
+    # The front is served by this same server, so a browser needs no CORS permission. Only a dev server on another
+    # port (Vite) needs one, and it is listed here explicitly; the default allows no other origin.
     cors_origins: tuple[str, ...] = field(
-        default_factory=lambda: tuple(o.strip().rstrip("/") for o in _env("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",") if o.strip())
+        default_factory=lambda: tuple(o.strip().rstrip("/") for o in (_env("CORS_ORIGINS", "") or "").split(",") if o.strip())
     )
+    # The compiled front (Vite's `dist`) that this server serves at "/". None: serve only the API.
+    web_dist: str | None = field(default_factory=lambda: _default_web_dist())
     # Per client IP and per minute. A whole room often shares one Wi-Fi address (and every phone polls for its
     # result every 3 s), so these are blunt limits against a flood, not a per-person quota.
     rate_limit_writes_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_WRITES_PER_MIN", 300))

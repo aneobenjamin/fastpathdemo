@@ -4,7 +4,7 @@ import pytest
 
 from app import ratelimit
 
-from .conftest import PAGES_ORIGIN, make_settings
+from .conftest import DEV_ORIGIN, make_settings
 from .test_events import create
 from .test_performances import send
 
@@ -71,16 +71,16 @@ def test_the_limit_forgets_after_a_minute(monkeypatch):
     ratelimit.reset()
 
 
-def test_the_pages_origin_may_call_the_api_from_a_browser(client):
+def test_the_dev_server_origin_may_call_the_api_from_a_browser(client):
     preflight = client.options(
         "/api/events",
-        headers={"Origin": PAGES_ORIGIN, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"},
+        headers={"Origin": DEV_ORIGIN, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"},
     )
 
-    assert preflight.headers["access-control-allow-origin"] == PAGES_ORIGIN
+    assert preflight.headers["access-control-allow-origin"] == DEV_ORIGIN
 
 
-@pytest.mark.parametrize("origin", ["https://evil.example", "https://aneobenjamin.github.io.evil.example", "null"])
+@pytest.mark.parametrize("origin", ["https://evil.example", "http://localhost:5173.evil.example", "https://aneobenjamin.github.io", "null"])
 def test_any_other_origin_gets_no_cors_permission(client, origin):
     preflight = client.options("/api/events", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
     simple = client.get("/api/events/ABCDEFGH", headers={"Origin": origin})
