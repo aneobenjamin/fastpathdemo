@@ -23,7 +23,7 @@ COPY server/app ./app
 COPY --from=web /web/dist ./web
 ENV WEB_DIST=/app/web
 
-RUN useradd --system --uid 10001 --no-create-home fastpath
+RUN useradd --uid 10001 --no-create-home fastpath
 USER 10001
 # Cloud Run sets PORT. One process on purpose: the state of a run lives in memory (see docs/limits.md).
 EXPOSE 8080
