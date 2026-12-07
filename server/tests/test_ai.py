@@ -1,11 +1,12 @@
 """The AI layer belongs to one Event: ask, explain and compose answer from that Event only, for its Presenter only."""
 
+import json
 import re
 import time
 
 import pytest
 
-from app import ai, ask, bots
+from app import ai, ask, bots, llm
 from app.ai import FakeAdapter
 from app.notes import NOTES
 
@@ -429,16 +430,99 @@ def test_a_second_composition_works_after_the_first(client):
     assert first.json()["performanceId"] != second.json()["performanceId"]
 
 
-def test_compose_uses_the_model_melody_when_there_is_one(client, model):
+def payload_of(user):
+    return json.loads(user.split("Dados (JSON):\n", 1)[1])
+
+
+def melody(count, last_ms, first=0):
+    """`count` notes evenly spread up to `last_ms`, as the model would write them."""
+    step = last_ms / max(count - 1, 1)
+    return [{"note": NOTE_NAMES[(first + i) % 8], "t": round(i * step)} for i in range(count)]
+
+
+def composed(notes):
+    return {"title": "Hino", "text": "Para a tribo.", "title_en": "Anthem", "text_en": "For the tribe.", "notes": notes}
+
+
+def on_target(system, user):
+    target = payload_of(user)["target"]
+    return composed(melody(target["noteCount"], target["lastNoteMs"]))
+
+
+def off_target(system, user):
+    target = payload_of(user)["target"]
+    return composed(melody(target["noteCount"] * 3, target["lastNoteMs"]))
+
+
+def test_compose_uses_the_model_melody_when_it_fits_the_tribe(client, model):
     event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
-    model.answer = lambda system, user: {
-        "title": "Hino", "text": "Para a tribo.", "title_en": "Anthem", "text_en": "For the tribe.",
-        "notes": [{"note": NOTE_NAMES[i % 8], "t": i * 200} for i in range(8)],
-    }
+    model.answer = on_target
 
     body = compose(client, event, tribe_ids(event)[0]).json()
 
-    assert body["generatedBy"] == "llm" and body["title"] == "Hino" and len(body["notes"]) == 8
+    target = payload_of(model.calls[0][1])["target"]
+    assert body["generatedBy"] == "llm" and body["title"] == "Hino" and len(body["notes"]) == target["noteCount"]
+    assert len(model.calls) == 1
+
+
+def test_compose_gives_the_model_the_tribe_averages_and_its_notes_by_name(client, model):
+    event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    tribe = tribe_ids(event)[0]
+    model.answer = on_target
+
+    compose(client, event, tribe)
+
+    facts = json.loads(cypher("MATCH (t:Tribe {id: $id}) RETURN t.factsJson AS f", id=tribe)[0]["f"])
+    sent = payload_of(model.calls[0][1])
+    assert sent["target"] == llm.compose_target(facts)
+    assert sent["tribe"]["facts"]["favoriteNotes"] and set(sent["tribe"]["facts"]["favoriteNotes"]) <= set(NOTE_NAMES)
+
+
+def test_compose_asks_once_more_when_the_melody_misses_the_tribe(client, model):
+    event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    answers = iter([off_target, on_target])
+    model.answer = lambda system, user: next(answers)(system, user)
+
+    body = compose(client, event, tribe_ids(event)[0]).json()
+
+    assert body["generatedBy"] == "llm" and len(model.calls) == 2
+    assert "tentativa anterior" in model.calls[1][1]
+
+
+def test_a_melody_that_misses_the_tribe_twice_becomes_a_variation_of_a_member(client, model):
+    event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    model.answer = off_target
+
+    body = compose(client, event, tribe_ids(event)[0]).json()
+
+    examples = payload_of(model.calls[0][1])["examples"]
+    assert body["generatedBy"] == "template" and len(model.calls) == 2
+    assert "não acertou" in body["text"]
+    assert len(body["notes"]) in {len(example) for example in examples}
+
+
+def test_earlier_compositions_are_never_examples(client, model):
+    event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    model.answer = on_target
+    first = compose(client, event, tribe_ids(event)[0]).json()
+    model.calls.clear()
+
+    compose(client, event, first["landedTribe"])
+
+    written = [{"note": NOTE_NAMES[n["code"]], "t": round(n["t"])} for n in first["notes"]]
+    assert written not in payload_of(model.calls[0][1])["examples"]
+
+
+def test_the_tribe_check_uses_note_count_and_pace():
+    target = {"noteCount": 10, "notesPerSecond": 2.0, "lastNoteMs": 5000}
+
+    def as_codes(notes):
+        return [{"t": n["t"], "code": NOTE_NAMES.index(n["note"])} for n in notes]
+
+    assert llm.fits_tribe(as_codes(melody(10, 5000)), target)
+    assert llm.fits_tribe(as_codes(melody(12, 5500)), target)
+    assert not llm.fits_tribe(as_codes(melody(13, 6500)), target)
+    assert not llm.fits_tribe(as_codes(melody(10, 3000)), target)
 
 
 def test_compose_cannot_use_a_tribe_of_another_event(client):

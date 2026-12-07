@@ -9,7 +9,7 @@ from app import ai
 from app.ai import FakeAdapter, GeminiVertex, Off, OpenAICompatible
 
 from .conftest import make_settings
-from .test_ai import NOTE_NAMES, ask_event, post, ran_event, route_to, tribe_ids
+from .test_ai import ask_event, on_target, post, ran_event, route_to, tribe_ids
 from .test_events import create
 
 GEMINI = make_settings(ai_provider="gemini", gcp_project="demo-project", gemini_location="global",
@@ -212,14 +212,12 @@ def keys(value):
 def test_two_providers_with_the_same_words_give_the_same_responses_from_every_route(client):
     event, ids = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
     tribe = tribe_ids(event)[0]
-    composition = {"title": "Hino", "text": "Para a tribo.", "title_en": "Anthem", "text_en": "For the tribe.",
-                   "notes": [{"note": NOTE_NAMES[i % 8], "t": i * 200} for i in range(8)]}
 
     def script(system, user):
         if "catalogo" in user:
             return {"queryId": "numbers", "params": {}}
         if "title" in system + user and "Componha" in user:
-            return composition
+            return on_target(system, user)
         if "Explique" in user:
             return {"text": "Ana e Bia dançam juntas."}
         return {"answer": "Quatro pessoas."}
