@@ -2,9 +2,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 from fastapi.testclient import TestClient
 
-from app.config import Settings, configure
+from app import fastpath_local
+from app.config import OBSERVATION_TIME, Settings, configure
 from app.main import create_app
 
 from .conftest import TEST_PASSWORD, make_settings
@@ -55,6 +57,24 @@ def test_injected_settings_win_over_the_environment(monkeypatch, neo4j_ready):
 
     assert body["neo4j"] is True
     assert body["backend"] == "local"
+
+
+def test_notes_only_mode_is_one_time_anchor_without_smoothing():
+    params = Settings().fastpath("notes")
+
+    assert (params.num_time_anchors, params.lookback_horizon) == (1, OBSERVATION_TIME)
+    assert (params.smoothing_window, params.smoothing_rate) == (0, 0.0)
+
+
+def test_notes_only_mode_ignores_the_rhythm():
+    melody = [{"t": t, "code": code} for t, code in [(0, 1), (500, 3), (900, 5)]]
+    other_rhythm = [{"t": t, "code": code} for t, code in [(4000, 1), (12000, 3), (19000, 5)]]
+
+    params = Settings().fastpath("notes")
+    assert np.allclose(fastpath_local.embed(melody, params), fastpath_local.embed(other_rhythm, params))
+
+    params = Settings().fastpath("full")
+    assert not np.allclose(fastpath_local.embed(melody, params), fastpath_local.embed(other_rhythm, params))
 
 
 def test_the_health_response_does_not_carry_the_database_password(client):
