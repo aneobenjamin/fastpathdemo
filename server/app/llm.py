@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from . import ai
@@ -320,9 +321,14 @@ def _parsed_notes(result: dict | None) -> list[dict]:
     return [{"t": n["t"] - start, "code": n["code"]} for n in notes[:MAX_NOTES]]
 
 
-def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = None) -> dict:
-    """A melody for the Tribe. The model gets its averages as targets and one retry; a melody that still misses them is
-    replaced by a variation of the example closest to the Tribe, so what lands on the map always sounds like the group."""
+def compose(
+    tribe: dict,
+    examples: list[list[dict]],
+    budget: Budget | None = None,
+    lands_in_tribe: Callable[[list[dict]], bool] = lambda notes: True,
+) -> dict:
+    """A melody for the Tribe. The model gets its averages as targets and one retry; a melody that still misses them,
+    or that FastPath would place in another Tribe, is replaced by a variation of a member, closest to the averages first."""
     names = [n["name"] for n in NOTES]
     name_en = tribe.get("name_en") or tribe["name"]
     facts = tribe["facts"]
@@ -353,18 +359,25 @@ def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = Non
             break
         answered = True
         notes = _parsed_notes(result)
-        if fits_tribe(notes, target):
+        in_numbers = fits_tribe(notes, target)
+        if in_numbers and lands_in_tribe(notes):
             texts = _both({**result, "title": result.get("title") or f"Hino da tribo {tribe['name']}"}, "title", "text")
             if not result.get("title_en"):
                 texts["title_en"] = f"{name_en} anthem"
             return {**texts, "notes": notes, "generatedBy": "llm"}
-        got = melody_facts(notes) if notes else {"noteCount": 0, "notesPerSecond": 0}
-        task += (
-            f" Sua tentativa anterior teve {got['noteCount']} notas e {got['notesPerSecond']} notas por segundo, "
-            "fora dos alvos: corrija."
-        )
+        if in_numbers:
+            task += (
+                " Sua tentativa anterior acertou os números, mas o FastPath a colocou em outra tribo: siga mais de perto "
+                "em que momento cada nota cai nos exemplos e quais notas eles usam."
+            )
+        else:
+            got = melody_facts(notes) if notes else {"noteCount": 0, "notesPerSecond": 0}
+            task += (
+                f" Sua tentativa anterior teve {got['noteCount']} notas e {got['notesPerSecond']} notas por segundo, "
+                "fora dos alvos: corrija."
+            )
     why, why_en = (
-        ("O LLM não acertou o ritmo da tribo", "The LLM missed the tribe's pace") if answered
+        ("O LLM não acertou o estilo da tribo", "The LLM missed the tribe's style") if answered
         else ("LLM indisponível", "LLM unavailable")
     )
     return {
@@ -372,7 +385,7 @@ def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = Non
         "text": f"Composição de reserva ({why}): uma variação de uma melodia da própria tribo.",
         "title_en": f"{name_en} anthem",
         "text_en": f"Fallback composition ({why_en}): a variation of a melody from the tribe itself.",
-        "notes": _variation(_closest(examples, target)) if examples else [
+        "notes": _member_variation(examples, target, lands_in_tribe) if examples else [
             {"t": float(t), "code": c}
             for t, c in _FALLBACK_SHAPES[next((t for t in facts["commonTags"] if t in _FALLBACK_SHAPES), "sobe a escada")]
         ],
@@ -380,14 +393,18 @@ def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = Non
     }
 
 
-def _closest(examples: list[list[dict]], target: dict) -> list[dict]:
-    """The example whose note count and pace are nearest the Tribe's averages."""
+def _member_variation(
+    examples: list[list[dict]], target: dict, lands_in_tribe: Callable[[list[dict]], bool]
+) -> list[dict]:
+    """A variation of the example nearest the Tribe's note count and pace whose variation still lands in the Tribe;
+    the nearest one when none does."""
 
     def distance(example: list[dict]) -> float:
         facts = melody_facts([{"t": n["t"], "code": NAME_TO_CODE[n["note"]]} for n in example])
         return sum(abs(facts[k] - target[k]) / target[k] for k in ("noteCount", "notesPerSecond") if target[k])
 
-    return min(examples, key=distance)
+    variations = [_variation(example) for example in sorted(examples, key=distance)]
+    return next((v for v in variations if lands_in_tribe(v)), variations[0])
 
 
 def _variation(example: list[dict]) -> list[dict]:

@@ -73,8 +73,12 @@ def explain(
         emb = scope.fetch_embeddings()
         if a_id not in emb or b_id not in emb:
             raise NotFound("i18n:run_first")
-        va, vb = np.array(emb[a_id][mode]), np.array(emb[b_id][mode])
-        scale = float(np.median([np.linalg.norm(np.array(v[mode])) for v in emb.values()])) or 1.0
+        vectors = {pid: np.array(v[mode]) for pid, v in emb.items()}
+        if a.get("isGenerated") or b.get("isGenerated"):
+            # A composition is embedded with NumPy (see compose): compare both, and scale, in that space.
+            vectors = fastpath_local.embed_all([performances[pid] for pid in emb], settings.fastpath(mode))
+        va, vb = vectors[a_id], vectors[b_id]
+        scale = float(np.median([np.linalg.norm(v) for v in vectors.values()])) or 1.0
         cosine = float(va @ vb / ((np.linalg.norm(va) * np.linalg.norm(vb)) or 1.0))
         euclidean = 1.0 / (1.0 + float(np.linalg.norm(va / scale - vb / scale)))
         scores = {"cosine": round(cosine, 4), "euclidean": round(euclidean, 4),
@@ -107,7 +111,10 @@ def _load_cache(scope: graph.EventScope) -> dict:
     ids = [p["id"] for p in perfs]
     results = {}
     for mode in MODES:
-        matrix = np.vstack([np.array(emb[i][mode]) for i in ids])
+        # The new melody is embedded with NumPy, so the members are too: AGA draws other random vectors, and a vector
+        # from one grid compared with vectors from another lands in a Tribe by chance. Tribes and the map stay AGA's.
+        local = fastpath_local.embed_all(perfs, settings.fastpath(mode))
+        matrix = np.vstack([local[i] for i in ids])
         labels = np.array([tribe_index[p[f"tribe_{mode}"]] for p in perfs])
         indexes = sorted(set(labels.tolist()))
         unit = analytics.normalize(matrix)
@@ -145,7 +152,14 @@ def compose(scope: graph.EventScope, target_tribe: str, budget: llm.Budget | Non
         [{"note": CODE_TO_NAME[n["code"]], "t": round(n["t"])} for n in performances[m["id"]]["notes"]]
         for m in members if m["id"] in performances
     ]
-    composition = llm.compose(tribe, examples, budget)
+    placed = cache["results"][mode]
+
+    def lands_in_tribe(notes: list[dict]) -> bool:
+        vec = fastpath_local.embed_all([{"id": "new", "notes": notes}], settings.fastpath(mode))["new"]
+        _, index, _ = analytics.place(vec, cache["ids"], placed["matrix"], placed["coords"], placed["centroids"])
+        return tribe_id(scope.event_id, mode, int(index)) == target_tribe
+
+    composition = llm.compose(tribe, examples, budget, lands_in_tribe)
     perf_id = scope.add_performance(composition["title"], composition["notes"], is_generated=True, archetype="ia")
     if perf_id is None:
         raise NotFound("i18n:event_not_found")

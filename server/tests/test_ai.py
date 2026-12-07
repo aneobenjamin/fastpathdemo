@@ -4,10 +4,13 @@ import json
 import re
 import time
 
+import numpy as np
 import pytest
 
-from app import ai, ask, bots, llm
+from app import ai, ask, bots, fastpath_local, llm, pipeline
 from app.ai import FakeAdapter
+from app.config import settings
+from app.graph import EventScope
 from app.notes import NOTES
 
 from .conftest import make_settings
@@ -511,6 +514,60 @@ def test_earlier_compositions_are_never_examples(client, model):
 
     written = [{"note": NOTE_NAMES[n["code"]], "t": round(n["t"])} for n in first["notes"]]
     assert written not in payload_of(model.calls[0][1])["examples"]
+
+
+def stored_vectors_from_another_grid(event):
+    """What an AGA run leaves behind: vectors drawn from random vectors other than the NumPy ones."""
+    rng = np.random.default_rng(7)
+    for row in cypher("MATCH (p:Performance {eventId: $e}) WHERE p.emb_full IS NOT NULL RETURN p.id AS id", e=event["eventCode"]):
+        cypher("MATCH (p:Performance {id: $id}) SET p.emb_full = $f, p.emb_notes = $n", id=row["id"],
+               f=rng.normal(size=64).tolist(), n=rng.normal(size=64).tolist())
+
+
+def test_a_new_melody_is_placed_among_members_embedded_the_same_way(client):
+    event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    stored_vectors_from_another_grid(event)
+    scope = EventScope(event["eventCode"])
+
+    cache = pipeline._load_cache(scope)
+
+    notes = {p["id"]: p["notes"] for p in scope.fetch_performances()}
+    for mode in ("full", "notes"):
+        expected = np.vstack([fastpath_local.embed(notes[i], settings.fastpath(mode)) for i in cache["ids"]])
+        assert np.allclose(cache["results"][mode]["matrix"], expected)
+
+
+def test_a_duel_with_a_composition_compares_both_in_the_composition_space(client, model):
+    event, ids = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    model.answer = on_target
+    composition = compose(client, event, tribe_ids(event)[0]).json()
+    stored_vectors_from_another_grid(event)
+    neighbours = {n["target"] for n in composition["neighbors"]} | {composition["performanceId"]}
+    everyone = cypher("MATCH (p:Performance {eventId: $e}) RETURN p.id AS id", e=event["eventCode"])
+    other = next(row["id"] for row in everyone if row["id"] not in neighbours)
+
+    scores = explain(client, event, composition["performanceId"], other).json()["scores"]
+
+    notes = {p["id"]: p["notes"] for p in EventScope(event["eventCode"]).fetch_performances()}
+    a, b = (fastpath_local.embed(notes[pid], settings.fastpath("full")) for pid in (composition["performanceId"], other))
+    assert scores["cosine"] == pytest.approx(float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b))), abs=1e-4)
+
+
+def test_a_melody_fastpath_would_put_in_another_tribe_is_asked_again_then_replaced(model):
+    tribe = {"name": "Tribo", "facts": {"avgNoteCount": 10, "avgNotesPerSecond": 2.0, "commonTags": [], "favoriteNotes": []}}
+    examples = [melody(10, 4500), melody(11, 5000, first=3)]
+    model.answer = on_target
+    variations_tried = []
+
+    def lands(notes):
+        variations_tried.append(notes)
+        return len(variations_tried) > 2
+
+    result = llm.compose(tribe, examples, None, lands)
+
+    assert result["generatedBy"] == "template" and len(model.calls) == 2
+    assert "outra tribo" in model.calls[1][1]
+    assert result["notes"] == variations_tried[2]
 
 
 def test_the_tribe_check_uses_note_count_and_pace():
