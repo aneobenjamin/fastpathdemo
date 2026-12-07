@@ -79,3 +79,9 @@ def test_notes_only_mode_ignores_the_rhythm():
 
 def test_the_health_response_does_not_carry_the_database_password(client):
     assert TEST_PASSWORD not in client.get("/api/health").text
+
+
+def test_there_is_no_default_database_password(monkeypatch):
+    monkeypatch.delenv("NEO4J_PASSWORD", raising=False)
+
+    assert Settings().neo4j_password is None

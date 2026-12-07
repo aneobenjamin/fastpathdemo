@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from . import aga_sessions, ai, graph, llm, static
 from .config import Settings, configure, load_settings, settings
+from .headers import SecurityHeaders
 from .policy import PolicyRouter, include
 from .routes_ai import router as ai_router
 from .routes_events import router as events_router
@@ -61,7 +62,15 @@ def create_app(config: Settings | None = None) -> FastAPI:
     ai.reset()
     configure(config if config is not None else load_settings())
 
-    app = FastAPI(title="FastPath Music", lifespan=_lifespan)
+    docs = settings.api_docs
+    app = FastAPI(
+        title="FastPath Music",
+        lifespan=_lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
+    )
+    app.add_middleware(SecurityHeaders)
     if settings.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"])
 

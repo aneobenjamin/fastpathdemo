@@ -97,3 +97,36 @@ def test_a_flood_of_wrong_presenter_codes_is_cut_before_it_costs_cpu(client):
 
     assert client.get(url, headers={"X-Presenter-Code": "AAAA-AAAA-AAAA"}).status_code == 429
     assert client.get(url, headers={"X-Presenter-Code": event["presenterCode"]}).status_code == 429
+
+
+def read_from(client, event, forwarded):
+    url = f"/api/events/{event['eventCode']}/performances/nope/result"
+    return client.get(url, headers={"X-Forwarded-For": forwarded}).status_code
+
+
+CLOUD_RUN = make_settings(trust_forwarded_for=True, rate_limit_writes_per_min=4, rate_limit_reads_per_min=3)
+
+
+@pytest.mark.parametrize("settings", [CLOUD_RUN])
+def test_behind_cloud_run_each_caller_has_its_own_limit(client):
+    event = create(client)
+    for _ in range(3):
+        assert read_from(client, event, "203.0.113.1") == 404
+
+    assert read_from(client, event, "203.0.113.1") == 429
+    assert read_from(client, event, "203.0.113.2") == 404
+
+
+@pytest.mark.parametrize("settings", [CLOUD_RUN])
+def test_entries_the_caller_writes_before_the_one_cloud_run_appends_do_not_open_a_new_limit(client):
+    event = create(client)
+    statuses = [read_from(client, event, f"198.51.100.{i}, 203.0.113.1") for i in range(4)]
+
+    assert statuses == [404, 404, 404, 429]
+
+
+def test_without_cloud_run_the_header_is_ignored(client):
+    event = create(client)
+    statuses = [read_from(client, event, f"203.0.113.{i}") for i in range(4)]
+
+    assert statuses == [404, 404, 404, 429]
