@@ -1,8 +1,13 @@
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
+import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useI18n, type Lang } from '../../../lib/i18n'
 
 type Mapping = { from: string; to: string }
 type Use = { color: string; title: string; text: string; data: string; gaps: number[]; events: Partial<Record<number, string>> }
+type Dataset = { name: string; url: string; events: string; question: string }
+// What the Person, Note, Time and Tribe of the demo are in this domain, why it pays off, and where to try it.
+type Detail = { person: string; note: string; time: string; tribe: string; value: string; datasets: Dataset[] }
 
 const MAPPING: Record<Lang, Mapping[]> = {
   pt: [
@@ -38,6 +43,128 @@ const USES: Record<Lang, Use[]> = {
   ],
 }
 
+const LINK = {
+  olist: 'https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce',
+  rees46: 'https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store',
+  retailrocket: 'https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset',
+  onlineRetail: 'https://archive.ics.uci.edu/dataset/502/online+retail+ii',
+  instacart: 'https://www.kaggle.com/datasets/psparks/instacart-market-basket-analysis',
+  paysim: 'https://www.kaggle.com/datasets/ealaxi/paysim1',
+  ibm: 'https://www.kaggle.com/datasets/ealtman2019/credit-card-transactions',
+  synthea: 'https://synthea.mitre.org/downloads',
+  mimic: 'https://physionet.org/content/mimic-iv-demo/',
+  cmapss: 'https://www.kaggle.com/datasets/behrad3d/nasa-cmaps',
+  bpi: 'https://data.4tu.nl/articles/dataset/BPI_Challenge_2017/12696884',
+  kkbox: 'https://www.kaggle.com/c/kkbox-churn-prediction-challenge',
+  lastfm: 'http://ocelma.net/MusicRecommendationDataset/lastfm-1K.html',
+}
+
+// Same order as USES. Datasets, events and questions come from docs/aplicacoes.md.
+const DETAILS: Record<Lang, Detail[]> = {
+  pt: [
+    {
+      person: 'Cliente, sessão ou visitante', note: 'Visita, carrinho, pedido, pagamento, entrega, avaliação', time: 'Quando cada evento aconteceu, até a data de corte', tribe: 'Jornadas de compra parecidas',
+      value: 'Antecipa conversão e churn olhando para quem já fez o mesmo caminho, no mesmo ritmo, e recomenda a partir dessas pessoas.',
+      datasets: [
+        { name: 'Olist Brazilian E-Commerce', url: LINK.olist, events: 'Pedido, pagamento, entrega, avaliação', question: 'Quais jornadas de compra terminam em avaliação ruim?' },
+        { name: 'REES46 eCommerce Behavior', url: LINK.rees46, events: 'view, cart, remove_from_cart, purchase', question: 'Quais sessões se parecem com as que convertem?' },
+        { name: 'Retailrocket', url: LINK.retailrocket, events: 'view, addtocart, transaction', question: 'Recomendação por usuários com o mesmo ritmo de navegação' },
+        { name: 'Online Retail II (UCI)', url: LINK.onlineRetail, events: 'Compra por categoria de produto', question: 'Segmentação RFM baseada em sequência' },
+        { name: 'Instacart Market Basket', url: LINK.instacart, events: 'Pedido por corredor ou departamento', question: 'Prever a próxima recompra' },
+      ],
+    },
+    {
+      person: 'Conta ou cartão', note: 'Transferência, saque, pagamento, tipo de estabelecimento, erro', time: 'Minutos a horas entre transações', tribe: 'Padrões de uso; um deles é o das fraudes conhecidas',
+      value: 'Acha contas que repetem o ritmo de fraudes já confirmadas, mesmo quando cada transação, sozinha, parece normal.',
+      datasets: [
+        { name: 'PaySim', url: LINK.paysim, events: 'CASH_IN, CASH_OUT, TRANSFER, PAYMENT, DEBIT por hora', question: 'Contas com o mesmo padrão "transferência seguida de saque" das fraudes conhecidas' },
+        { name: 'IBM Credit Card Transactions', url: LINK.ibm, events: 'Tipo de estabelecimento (MCC), tipo de transação, erros', question: 'Mudança brusca de ritmo de uso antes da fraude' },
+      ],
+    },
+    {
+      person: 'Paciente ou internação', note: 'Consulta, condição, exame, prescrição, transferência', time: 'Dias entre os eventos clínicos', tribe: 'Coortes com a mesma trajetória clínica',
+      value: 'Forma coortes pela trajetória, não só pelo diagnóstico, e mostra pacientes parecidos para apoiar o próximo passo do cuidado.',
+      datasets: [
+        { name: 'Synthea (sintético)', url: LINK.synthea, events: 'Consultas, condições, procedimentos, medicações', question: 'Coortes de pacientes com a mesma trajetória clínica' },
+        { name: 'MIMIC-IV Clinical Database Demo', url: LINK.mimic, events: 'Exames, prescrições, transferências entre unidades', question: 'Pacientes parecidos para apoiar o próximo passo de cuidado' },
+      ],
+    },
+    {
+      person: 'Motor ou equipamento', note: 'Leitura de sensor em faixas (ex.: "temperatura alta"), alarme', time: 'Ciclos de operação', tribe: 'Escaladas de sinais parecidas',
+      value: 'Avisa antes da falha quando um equipamento repete a escalada de sinais de outros que já falharam.',
+      datasets: [
+        { name: 'NASA C-MAPSS Turbofan', url: LINK.cmapss, events: 'Leituras de sensores discretizadas em faixas', question: 'Motores com a mesma escalada de sinais antes da falha' },
+      ],
+    },
+    {
+      person: 'Caso do processo (pedido de crédito, sinistro, pedido)', note: 'Atividade do processo', time: 'Horas ou dias entre etapas', tribe: 'Casos com o mesmo caminho e o mesmo tempo',
+      value: 'Mostra quais casos seguem o caminho e o tempo dos que terminam cancelados, enquanto ainda dá para agir.',
+      datasets: [
+        { name: 'BPI Challenge 2017', url: LINK.bpi, events: 'A_Create, O_Offer, W_Validate…', question: 'Casos com o mesmo caminho e o mesmo tempo entre etapas; quais terminam cancelados?' },
+      ],
+    },
+    {
+      person: 'Assinante ou usuário', note: 'Transação de assinatura, escuta por artista ou gênero', time: 'Dias de uso', tribe: 'Hábitos de consumo',
+      value: 'Encontra assinantes com o padrão de uso de quem cancelou e recomenda a partir de quem consome na mesma ordem e ritmo.',
+      datasets: [
+        { name: 'KKBox Churn Prediction', url: LINK.kkbox, events: 'Transações de assinatura e logs diários de escuta', question: 'Assinantes com o padrão de uso de quem cancelou' },
+        { name: 'Last.fm 1K', url: LINK.lastfm, events: 'Scrobbles por artista ou gênero', question: 'Usuários que escutam na mesma ordem e no mesmo ritmo' },
+      ],
+    },
+  ],
+  en: [
+    {
+      person: 'Customer, session or visitor', note: 'Visit, cart, order, payment, delivery, review', time: 'When each event happened, up to the cut-off date', tribe: 'Similar purchase journeys',
+      value: 'Anticipates conversion and churn by looking at those who already took the same path, at the same pace, and recommends from them.',
+      datasets: [
+        { name: 'Olist Brazilian E-Commerce', url: LINK.olist, events: 'Order, payment, delivery, review', question: 'Which purchase journeys end in a bad review?' },
+        { name: 'REES46 eCommerce Behavior', url: LINK.rees46, events: 'view, cart, remove_from_cart, purchase', question: 'Which sessions look like the ones that convert?' },
+        { name: 'Retailrocket', url: LINK.retailrocket, events: 'view, addtocart, transaction', question: 'Recommendations from users with the same browsing pace' },
+        { name: 'Online Retail II (UCI)', url: LINK.onlineRetail, events: 'Purchase by product category', question: 'Sequence-based RFM segmentation' },
+        { name: 'Instacart Market Basket', url: LINK.instacart, events: 'Order by aisle or department', question: 'Predict the next reorder' },
+      ],
+    },
+    {
+      person: 'Account or card', note: 'Transfer, withdrawal, payment, merchant type, error', time: 'Minutes to hours between transactions', tribe: 'Usage patterns; one of them is that of known fraud',
+      value: 'Finds accounts that repeat the rhythm of confirmed fraud, even when each transaction looks normal on its own.',
+      datasets: [
+        { name: 'PaySim', url: LINK.paysim, events: 'CASH_IN, CASH_OUT, TRANSFER, PAYMENT, DEBIT per hour', question: 'Accounts with the same "transfer then cash out" pattern as known fraud' },
+        { name: 'IBM Credit Card Transactions', url: LINK.ibm, events: 'Merchant type (MCC), transaction type, errors', question: 'A sudden change in usage rhythm before fraud' },
+      ],
+    },
+    {
+      person: 'Patient or admission', note: 'Visit, condition, test, prescription, transfer', time: 'Days between clinical events', tribe: 'Cohorts with the same clinical path',
+      value: 'Builds cohorts by path, not only by diagnosis, and shows similar patients to support the next step of care.',
+      datasets: [
+        { name: 'Synthea (synthetic)', url: LINK.synthea, events: 'Visits, conditions, procedures, medications', question: 'Patient cohorts with the same clinical path' },
+        { name: 'MIMIC-IV Clinical Database Demo', url: LINK.mimic, events: 'Tests, prescriptions, transfers between units', question: 'Similar patients to support the next step of care' },
+      ],
+    },
+    {
+      person: 'Engine or equipment', note: 'Sensor reading in bands (e.g. "high temperature"), alarm', time: 'Operating cycles', tribe: 'Similar signal escalations',
+      value: 'Warns before the failure when a machine repeats the signal escalation of others that already failed.',
+      datasets: [
+        { name: 'NASA C-MAPSS Turbofan', url: LINK.cmapss, events: 'Sensor readings discretised into bands', question: 'Engines with the same signal escalation before failure' },
+      ],
+    },
+    {
+      person: 'Process case (loan application, claim, order)', note: 'Process activity', time: 'Hours or days between steps', tribe: 'Cases with the same path and the same timing',
+      value: 'Shows which cases follow the path and timing of those that end cancelled, while there is still time to act.',
+      datasets: [
+        { name: 'BPI Challenge 2017', url: LINK.bpi, events: 'A_Create, O_Offer, W_Validate…', question: 'Cases with the same path and time between steps; which end cancelled?' },
+      ],
+    },
+    {
+      person: 'Subscriber or user', note: 'Subscription transaction, listen by artist or genre', time: 'Days of use', tribe: 'Consumption habits',
+      value: 'Finds subscribers with the usage pattern of those who cancelled, and recommends from those who consume in the same order and pace.',
+      datasets: [
+        { name: 'KKBox Churn Prediction', url: LINK.kkbox, events: 'Subscription transactions and daily listening logs', question: 'Subscribers with the usage pattern of those who cancelled' },
+        { name: 'Last.fm 1K', url: LINK.lastfm, events: 'Scrobbles by artist or genre', question: 'Users who listen in the same order and at the same pace' },
+      ],
+    },
+  ],
+}
+
 function EventTrail({ color, gaps, events, delay }: { color: string; gaps: number[]; events: Partial<Record<number, string>>; delay: number }) {
   return (
     <div className="relative mt-2 h-14">
@@ -59,8 +186,84 @@ function EventTrail({ color, gaps, events, delay }: { color: string; gaps: numbe
   )
 }
 
+function UseDetail({ index, onClose }: { index: number; onClose: () => void }) {
+  const { t, lang } = useI18n()
+  const use = USES[lang][index]
+  const detail = DETAILS[lang][index]
+  const roles = [detail.person, detail.note, detail.time, detail.tribe]
+
+  useEffect(() => {
+    // Capture phase, so the Stage's own key handler never sees these: arrows and digits would change the act.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' || e.key.startsWith('Arrow') || /^[0-9]$/.test(e.key)) e.stopPropagation()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  // A portal: the act sits in an animated (transformed) container, which would trap a fixed overlay inside it.
+  return createPortal(
+    <motion.div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-10 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+      <motion.section
+        role="dialog"
+        aria-modal="true"
+        aria-label={use.title}
+        initial={{ y: 40, scale: 0.97 }}
+        animate={{ y: 0, scale: 1 }}
+        exit={{ y: 40, scale: 0.97 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+        onClick={(e) => e.stopPropagation()}
+        className="relative flex max-h-full w-full max-w-6xl flex-col gap-6 overflow-y-auto rounded-[32px] bg-[#0b0a14] p-10"
+        style={{ boxShadow: `inset 0 0 0 1px ${use.color}55, 0 0 80px ${use.color}22` }}
+      >
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <h3 className="font-display text-5xl font-bold" style={{ color: use.color }}>{use.title}</h3>
+            <p className="mt-3 max-w-4xl text-xl leading-relaxed text-white/75">{use.text}</p>
+          </div>
+          <button onClick={onClose} className="shrink-0 rounded-full px-4 py-2 font-mono text-sm text-white/50 ring-1 ring-white/15 hover:text-white">{t('apps.close')}</button>
+        </div>
+
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.3em] text-mute">{t('apps.inThisDomain')}</p>
+          <div className="mt-3 grid grid-cols-4 gap-3">
+            {MAPPING[lang].map((m, i) => (
+              <div key={m.from} className="rounded-2xl px-4 py-3" style={{ background: `${use.color}14`, boxShadow: `inset 0 0 0 1px ${use.color}33` }}>
+                <p className="font-display text-lg font-bold">{m.from}</p>
+                <p className="text-base text-white/70">{roles[i]}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl px-5 py-4" style={{ background: `${use.color}1f` }}>
+          <p className="font-mono text-xs uppercase tracking-[0.3em] text-mute">{t('apps.value')}</p>
+          <p className="mt-1 text-xl leading-relaxed">{detail.value}</p>
+        </div>
+
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.3em] text-mute">{t('apps.datasets')}</p>
+          <div className="mt-3 flex flex-col gap-2">
+            {detail.datasets.map((d) => (
+              <div key={d.name} className="grid grid-cols-[1.1fr_1.3fr_1.6fr] gap-4 rounded-xl px-4 py-3 ring-1 ring-white/10">
+                <a href={d.url} target="_blank" rel="noreferrer" className="font-semibold underline decoration-white/30 underline-offset-4 hover:decoration-white" style={{ color: use.color }}>{d.name}</a>
+                <p className="text-sm text-white/60"><span className="font-mono text-[10px] uppercase tracking-wider text-white/35">{t('apps.events')} </span>{d.events}</p>
+                <p className="text-sm text-white/80"><span className="font-mono text-[10px] uppercase tracking-wider text-white/35">{t('apps.question')} </span>{d.question}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </motion.section>
+    </motion.div>,
+    document.body,
+  )
+}
+
 export function Applications() {
   const { t, lang } = useI18n()
+  const [open, setOpen] = useState<number | null>(null)
+  const close = useCallback(() => setOpen(null), [])
   return (
     <div className="flex h-full flex-col gap-8 px-14 pb-10">
       <div className="flex items-end justify-between gap-10">
@@ -81,22 +284,29 @@ export function Applications() {
       </div>
       <div className="grid flex-1 grid-cols-3 grid-rows-2 gap-5">
         {USES[lang].map((u, i) => (
-          <motion.div
+          <motion.button
+            type="button"
             key={i}
+            onClick={() => setOpen(i)}
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
+            whileHover={{ y: -4 }}
             transition={{ delay: 0.3 + i * 0.1 }}
-            className="relative flex flex-col gap-3 overflow-hidden rounded-[28px] p-7"
+            className="group relative flex flex-col gap-3 overflow-hidden rounded-[28px] p-7 text-left"
             style={{ background: `linear-gradient(150deg, ${u.color}22, rgba(255,255,255,.02) 60%)`, boxShadow: `inset 0 0 0 1px ${u.color}40` }}
           >
             <span className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-30 blur-3xl" style={{ background: u.color }} />
             <h3 className="font-display text-3xl font-bold" style={{ color: u.color }}>{u.title}</h3>
             <p className="text-lg leading-relaxed text-white/75">{u.text}</p>
             <EventTrail color={u.color} gaps={u.gaps} events={u.events} delay={0.6 + i * 0.1} />
-            <p className="mt-auto font-mono text-xs uppercase tracking-wider text-white/40">{t('apps.dataset', { data: u.data })}</p>
-          </motion.div>
+            <div className="mt-auto flex items-end justify-between gap-4">
+              <p className="font-mono text-xs uppercase tracking-wider text-white/40">{t('apps.dataset', { data: u.data })}</p>
+              <p className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-white/30 group-hover:text-white/70">{t('apps.open')} →</p>
+            </div>
+          </motion.button>
         ))}
       </div>
+      <AnimatePresence>{open !== null && <UseDetail index={open} onClose={close} />}</AnimatePresence>
     </div>
   )
 }
