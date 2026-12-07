@@ -7,7 +7,7 @@ import time
 import numpy as np
 import pytest
 
-from app import ai, ask, bots, fastpath_local, llm, pipeline
+from app import ai, analytics, ask, bots, fastpath_local, llm, pipeline
 from app.ai import FakeAdapter
 from app.config import settings
 from app.graph import EventScope
@@ -457,11 +457,26 @@ def off_target(system, user):
     return composed(melody(target["noteCount"] * 3, target["lastNoteMs"]))
 
 
-def test_compose_uses_the_model_melody_when_it_fits_the_tribe(client, model):
+def lands_in(monkeypatch, tribe):
+    """FastPath puts every new melody in `tribe`. A made-up melody has the Tribe's numbers but not its notes, so
+    where it really lands depends on the run; the placement itself is covered by the tests that pass `lands`."""
+    index = cypher("MATCH (t:Tribe {id: $id}) RETURN t.index AS i", id=tribe)[0]["i"]
+    real = analytics.place
+
+    def place(*args):
+        xy, _, neighbors = real(*args)
+        return xy, index, neighbors
+
+    monkeypatch.setattr(analytics, "place", place)
+
+
+def test_compose_uses_the_model_melody_when_it_fits_the_tribe(client, model, monkeypatch):
     event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    tribe = tribe_ids(event)[0]
+    lands_in(monkeypatch, tribe)
     model.answer = on_target
 
-    body = compose(client, event, tribe_ids(event)[0]).json()
+    body = compose(client, event, tribe).json()
 
     target = payload_of(model.calls[0][1])["target"]
     assert body["generatedBy"] == "llm" and body["title"] == "Hino" and len(body["notes"]) == target["noteCount"]
@@ -481,12 +496,14 @@ def test_compose_gives_the_model_the_tribe_averages_and_its_notes_by_name(client
     assert sent["tribe"]["facts"]["favoriteNotes"] and set(sent["tribe"]["facts"]["favoriteNotes"]) <= set(NOTE_NAMES)
 
 
-def test_compose_asks_once_more_when_the_melody_misses_the_tribe(client, model):
+def test_compose_asks_once_more_when_the_melody_misses_the_tribe(client, model, monkeypatch):
     event, _ = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
+    tribe = tribe_ids(event)[0]
+    lands_in(monkeypatch, tribe)
     answers = iter([off_target, on_target])
     model.answer = lambda system, user: next(answers)(system, user)
 
-    body = compose(client, event, tribe_ids(event)[0]).json()
+    body = compose(client, event, tribe).json()
 
     assert body["generatedBy"] == "llm" and len(model.calls) == 2
     assert "tentativa anterior" in model.calls[1][1]

@@ -1,0 +1,24 @@
+# What `gcloud run deploy --source` may upload. scripts/deploy.sh already uploads a clean `git archive`; this file
+# guards a deploy run by hand from a working copy, where credentials/ and .env exist.
+.gcloudignore
+.git
+.github
+.local
+.scratch
+.cursor
+credentials
+credentials*.txt
+token_github.txt
+handoff.txt
+.DS_Store
+**/.env
+**/.env.*
+!**/.env.example
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+web/dist
+server/tests
+docs/diagrams

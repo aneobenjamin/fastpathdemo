@@ -9,7 +9,7 @@ from app import ai
 from app.ai import FakeAdapter, GeminiVertex, Off, OpenAICompatible
 
 from .conftest import make_settings
-from .test_ai import ask_event, on_target, post, ran_event, route_to, tribe_ids
+from .test_ai import ask_event, lands_in, on_target, post, ran_event, route_to, tribe_ids
 from .test_events import create
 
 GEMINI = make_settings(ai_provider="gemini", gcp_project="demo-project", gemini_location="global",
@@ -209,9 +209,10 @@ def keys(value):
     return type(value).__name__
 
 
-def test_two_providers_with_the_same_words_give_the_same_responses_from_every_route(client):
+def test_two_providers_with_the_same_words_give_the_same_responses_from_every_route(client, monkeypatch):
     event, ids = ran_event(client, ("Ana", "Bia", "Caio", "Davi"))
     tribe = tribe_ids(event)[0]
+    lands_in(monkeypatch, tribe)
 
     def script(system, user):
         if "catalogo" in user:
