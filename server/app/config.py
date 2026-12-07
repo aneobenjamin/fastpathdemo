@@ -34,8 +34,6 @@ MAX_NAME_LENGTH = 24
 MIN_NAME_LENGTH = 2
 NOTE_CODES = range(8)
 OBSERVATION_TIME = MAX_DURATION_MS + 1
-# Horizon used by the "notes only" mode: with 2 anchors at 0 and this value, every event is closest to anchor 0.
-NOTES_ONLY_HORIZON = 100 * OBSERVATION_TIME
 
 
 def _default_web_dist() -> str | None:
@@ -145,10 +143,9 @@ class Settings:
             window = _int("FP_SMOOTHING_WINDOW", 1)
             rate = _float("FP_SMOOTHING_RATE", round(1.0 / spacing, 6))
         else:
-            # "Notes only" = a single time bucket. Aura Graph Analytics needs num_time_anchors >= 2 (one anchor
-            # divides by zero) and rejects a smoothing rate without a window, so use 2 anchors with a horizon far
-            # beyond any melody: every event lands on the first anchor and the embedding ignores time.
-            anchors, horizon, window, rate = 2, NOTES_ONLY_HORIZON, 0, 0.0
+            # "Notes only" = a single time anchor, so the embedding ignores when each note was played. Aura Graph
+            # Analytics rejects a smoothing rate without a window, hence the explicit 0 and 0.0.
+            anchors, horizon, window, rate = 1, OBSERVATION_TIME, 0, 0.0
         return FastPathParams(
             embedding_dimension=_int("FP_DIMENSION", 64),
             num_time_anchors=anchors,
