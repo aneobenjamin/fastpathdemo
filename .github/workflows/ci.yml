@@ -36,6 +36,10 @@ jobs:
           cache-dependency-glob: server/uv.lock
       - run: uv sync --locked --group dev
       - run: uv run ruff check .
+      - name: No known vulnerability in the server's dependencies
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip --no-deps
       - run: uv run pytest -q
         env:
           NEO4J_TEST_URI: bolt://localhost:7687
@@ -67,6 +71,8 @@ jobs:
             exit 1
           fi
       - run: npm ci
+      - name: No known vulnerability in what the site ships
+        run: npm audit --omit=dev --audit-level=high
       # `npm run build` runs `tsc -b` (type check) and then the Vite build.
       - run: npm run build
       # The production page serves from the same origin as the API: it must not read ?api= (a link could point it at a

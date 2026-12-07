@@ -60,7 +60,7 @@ class FastPathParams:
 class Settings:
     neo4j_uri: str = field(default_factory=lambda: _env("NEO4J_URI", "bolt://localhost:7687"))
     neo4j_user: str = field(default_factory=lambda: _env("NEO4J_USER", "neo4j"))
-    neo4j_password: str = field(default_factory=lambda: _env("NEO4J_PASSWORD", "password"))
+    neo4j_password: str | None = field(default_factory=lambda: _env("NEO4J_PASSWORD"))
     neo4j_database: str | None = field(default_factory=lambda: _env("NEO4J_DATABASE"))
 
     # The front is served by this same server, so a browser needs no CORS permission. Only a dev server on another
@@ -74,6 +74,11 @@ class Settings:
     # result every 3 s), so these are blunt limits against a flood, not a per-person quota.
     rate_limit_writes_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_WRITES_PER_MIN", 300))
     rate_limit_reads_per_min: int = field(default_factory=lambda: _int("RATE_LIMIT_READS_PER_MIN", 3000))
+    # On for Cloud Run only: its front end appends the caller's address as the LAST X-Forwarded-For entry, while the
+    # entries before it are whatever the caller sent. Anywhere else the header is the caller's to forge.
+    trust_forwarded_for: bool = field(default_factory=lambda: _bool("TRUST_FORWARDED_FOR", False))
+    # /docs and /openapi.json map every route for whoever looks; off unless asked for (local development).
+    api_docs: bool = field(default_factory=lambda: _bool("API_DOCS", False))
     max_performances_per_event: int = field(default_factory=lambda: _int("MAX_PERFORMANCES_PER_EVENT", 300))
     # Events that may be created in any rolling 24 hours, all Presenters together.
     max_events_per_day: int = field(default_factory=lambda: _int("MAX_EVENTS_PER_DAY", 10))

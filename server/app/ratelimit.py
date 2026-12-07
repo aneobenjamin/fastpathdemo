@@ -45,7 +45,12 @@ def allow(key: str, limit: int) -> float | None:
 
 
 def _client(request: Request) -> str:
-    # Behind Cloud Run, uvicorn runs with --proxy-headers so this is the caller, not the Google front end.
+    # Behind Cloud Run the socket peer is Google's front end, the same for everybody.
+    if settings.trust_forwarded_for:
+        forwarded = request.headers.getlist("x-forwarded-for")
+        last = forwarded[-1].split(",")[-1].strip() if forwarded else ""
+        if last:
+            return last
     return request.client.host if request.client else "unknown"
 
 

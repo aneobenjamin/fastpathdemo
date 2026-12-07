@@ -103,3 +103,29 @@ def test_a_browser_origin_gets_no_cors_permission_when_none_is_configured(client
     answer = client.options("/api/events", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"})
 
     assert "access-control-allow-origin" not in answer.headers
+
+
+def test_every_answer_carries_the_security_headers(client):
+    for path in ("/", "/assets/app-abc123.js", "/api/health", "/api/nope"):
+        headers = client.get(path).headers
+        assert headers["x-content-type-options"] == "nosniff", path
+        assert headers["referrer-policy"] == "no-referrer", path
+        assert headers["content-security-policy"] == "frame-ancestors 'none'", path
+        assert headers["strict-transport-security"].startswith("max-age="), path
+
+
+def test_api_answers_are_never_cached_and_the_front_keeps_its_own_rules(client):
+    assert client.get("/api/health").headers["cache-control"] == "no-store"
+    assert client.get("/").headers["cache-control"] == static.REVALIDATE
+    assert client.get("/assets/app-abc123.js").headers["cache-control"] == static.IMMUTABLE
+
+
+def test_the_api_map_is_not_published_by_default(client):
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404, path
+
+
+@pytest.mark.parametrize("settings", [make_settings(api_docs=True)])
+def test_the_api_map_can_be_turned_on_for_local_development(client):
+    assert client.get("/docs").status_code == 200
+    assert "paths" in client.get("/openapi.json").json()

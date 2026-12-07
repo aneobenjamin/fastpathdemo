@@ -24,7 +24,7 @@ SECRETS+=",NEO4J_DATABASE=fp-neo4j-database:latest,AURA_INSTANCE_ID=fp-aura-inst
 SECRETS+=",AURA_CLIENT_ID=fp-aura-client-id:latest,AURA_CLIENT_SECRET=fp-aura-client-secret:latest"
 # Plain settings. The Gemini model is the code's default (server/app/config.py), so it is not pinned here.
 # AURA_PROJECT_ID is set once on the service and kept as it is (checked below).
-ENV_VARS="FASTPATH_BACKEND=aga,AI_PROVIDER=gemini,GOOGLE_CLOUD_PROJECT=${PROJECT}"
+ENV_VARS="FASTPATH_BACKEND=aga,AI_PROVIDER=gemini,GOOGLE_CLOUD_PROJECT=${PROJECT},TRUST_FORWARDED_FOR=true"
 
 cd "$(git rev-parse --show-toplevel)"
 git fetch --quiet --tags origin

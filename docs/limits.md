@@ -16,6 +16,8 @@ Todos os limites que protegem a conta do dono ficam aqui, num lugar só. São va
 | `RATE_LIMIT_WRITES_PER_MIN` | `300` | Escritas por minuto, por endereço IP | "Muitas tentativas" (429) |
 | `RATE_LIMIT_READS_PER_MIN` | `3000` | Leituras por minuto, por endereço IP | "Muitas tentativas" (429) |
 
+No Cloud Run, o "endereço IP" é o último do cabeçalho `X-Forwarded-For`, o único que quem chama não escreve (`TRUST_FORWARDED_FOR=true`, ligado pelo `scripts/deploy.sh`). Sem isso, todo mundo dividiria um só limite.
+
 Uma chamada ao modelo é uma conversa com ele: uma rodada gasta uma por modo para nomear tribos e uma por grupo de até 8 pessoas para os perfis, então 200 chamadas cobrem várias rodadas de um Event cheio.
 
 ## Pior caso estimado

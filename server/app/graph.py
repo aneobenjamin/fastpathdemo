@@ -16,6 +16,8 @@ _driver = None
 def driver():
     global _driver
     if _driver is None:
+        if not settings.neo4j_password:
+            raise RuntimeError("NEO4J_PASSWORD is not set")
         _driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_user, settings.neo4j_password))
     return _driver
 
