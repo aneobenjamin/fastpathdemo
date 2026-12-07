@@ -33,7 +33,7 @@ def health() -> dict:
         "backend": settings.backend,
         "agaConfigured": aga_sessions.sessions.configured,
         "llm": llm.enabled(),
-        "model": settings.openai_model if llm.enabled() else None,
+        "model": ai.model_name(),
         "fastpath": asdict(settings.fastpath("full")),
     }
 
