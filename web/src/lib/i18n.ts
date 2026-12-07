@@ -301,6 +301,13 @@ const pt = {
   'apps.titleB': 'nota',
   'apps.titleC': 'pelo seu evento',
   'apps.dataset': 'dataset público: {data}',
+  'apps.open': 'clique para ver o caso',
+  'apps.close': 'fechar (Esc)',
+  'apps.inThisDomain': 'neste domínio',
+  'apps.value': 'valor para o negócio',
+  'apps.datasets': 'datasets públicos',
+  'apps.events': 'eventos',
+  'apps.question': 'pergunta',
 } as const
 
 export type Key = keyof typeof pt
@@ -604,6 +611,13 @@ const en: Record<Key, string> = {
   'apps.titleB': 'note',
   'apps.titleC': 'for your event',
   'apps.dataset': 'public dataset: {data}',
+  'apps.open': 'click to see the case',
+  'apps.close': 'close (Esc)',
+  'apps.inThisDomain': 'in this domain',
+  'apps.value': 'business value',
+  'apps.datasets': 'public datasets',
+  'apps.events': 'events',
+  'apps.question': 'question',
 }
 
 const DICT: Record<Lang, Record<Key, string>> = { pt, en }
