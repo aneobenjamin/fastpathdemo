@@ -102,6 +102,21 @@ def test_gemini_sends_the_system_prompt_the_user_prompt_and_asks_for_json(client
     config = asked["config"]
     assert config.system_instruction == "sistema" and config.temperature == 0.3
     assert config.response_mime_type == "application/json"
+    assert config.thinking_config.thinking_level == "LOW"
+
+
+@pytest.mark.parametrize("settings", [GEMINI])
+def test_health_names_the_gemini_model_when_gemini_answers(client, genai, settings):
+    ai.use(None)
+
+    assert client.get("/api/health").json()["model"] == "gemini-test"
+
+
+@pytest.mark.parametrize("settings", [make_settings(ai_provider="none")])
+def test_health_names_no_model_when_the_texts_are_rule_based(client, settings):
+    ai.use(None)
+
+    assert client.get("/api/health").json()["model"] is None
 
 
 @pytest.mark.parametrize("settings", [make_settings(ai_provider="gemini")])

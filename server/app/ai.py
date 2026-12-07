@@ -108,7 +108,10 @@ class GeminiVertex:
             model=settings.gemini_model,
             contents=user,
             config=types.GenerateContentConfig(
-                system_instruction=system, temperature=temperature, response_mime_type="application/json"
+                system_instruction=system,
+                temperature=temperature,
+                response_mime_type="application/json",
+                thinking_config=types.ThinkingConfig(thinking_level=settings.gemini_thinking_level),
             ),
         )
         return json.loads(response.text or "{}")
@@ -174,6 +177,13 @@ def enabled() -> bool:
     except ValueError:
         log.error("AI_PROVIDER is not a known provider; the rule-based texts are used")
         return False
+
+
+def model_name() -> str | None:
+    """The model behind the configured provider, or None when the texts are rule-based."""
+    if not enabled():
+        return None
+    return {"gemini": settings.gemini_model, "openai": settings.openai_model}.get(adapter().name)
 
 
 def complete_json(system: str, user: str, temperature: float) -> dict | None:
