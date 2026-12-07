@@ -7,11 +7,16 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from . import ai
-from .config import MAX_DURATION_MS, VERDICT_LABELS
+from .config import MAX_DURATION_MS, MAX_NOTES, MIN_NOTES, VERDICT_LABELS
+from .facts import melody_facts
 from .i18n import note
 from .notes import NAME_TO_CODE, NOTES
 
 log = logging.getLogger(__name__)
+
+# How far a composed melody may stray from its Tribe's average note count and notes per second.
+COMPOSE_TOLERANCE = 0.2
+LABEL_TO_NAME = {n["label"]: n["name"] for n in NOTES}
 
 STYLE = (
     "Você é o narrador de uma demo ao vivo sobre o algoritmo FastPath (Neo4j Graph Data Science), "
@@ -282,19 +287,25 @@ _FALLBACK_SHAPES = {
 }
 
 
-def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = None) -> dict:
-    names = [n["name"] for n in NOTES]
-    name_en = tribe.get("name_en") or tribe["name"]
-    result = chat_json(
-        "Componha uma melodia NOVA no estilo desta tribo, imitando o ritmo e as notas típicas dos exemplos "
-        f"(sem copiá-los). Use apenas as notas {names}. 't' é o tempo em ms desde a primeira nota (começa em 0, "
-        f"crescente, máximo {MAX_DURATION_MS - 500}). Entre 6 e 60 notas. Dê também um título curto e uma frase "
-        "explicando a intenção. "
-        'Responda: {"title": "...", "text": "...", "title_en": "...", "text_en": "...", "notes": [{"note": "C4", "t": 0}]}',
-        {"tribe": {k: tribe.get(k) for k in ("name", "description", "name_en", "description_en", "facts")}, "examples": examples},
-        temperature=0.9,
-        budget=budget,
+def compose_target(facts: dict) -> dict:
+    """What a melody needs to sound like this Tribe: its average note count and pace, and so when its last note falls."""
+    count = max(MIN_NOTES, round(facts["avgNoteCount"]))
+    pace = facts["avgNotesPerSecond"]
+    last_ms = min(round(count / pace * 1000) if pace > 0 else 0, MAX_DURATION_MS - 500)
+    return {"noteCount": count, "notesPerSecond": pace, "lastNoteMs": last_ms}
+
+
+def fits_tribe(notes: list[dict], target: dict) -> bool:
+    """Within COMPOSE_TOLERANCE of the Tribe's note count and notes per second."""
+    if len(notes) < MIN_NOTES:
+        return False
+    facts = melody_facts(notes)
+    return all(
+        abs(facts[key] - target[key]) <= COMPOSE_TOLERANCE * target[key] for key in ("noteCount", "notesPerSecond")
     )
+
+
+def _parsed_notes(result: dict | None) -> list[dict]:
     notes = []
     for n in (result or {}).get("notes", []):
         code = NAME_TO_CODE.get(str(n.get("note", "")).upper())
@@ -305,31 +316,86 @@ def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = Non
         if code is not None and 0 <= t < MAX_DURATION_MS:
             notes.append({"t": t, "code": code})
     notes.sort(key=lambda n: n["t"])
-    if len(notes) >= 3:
-        start = notes[0]["t"]
-        texts = _both({**result, "title": result.get("title") or f"Hino da tribo {tribe['name']}"}, "title", "text")
-        if not result.get("title_en"):
-            texts["title_en"] = f"{name_en} anthem"
-        return {**texts, "notes": [{"t": n["t"] - start, "code": n["code"]} for n in notes], "generatedBy": "llm"}
+    start = notes[0]["t"] if notes else 0.0
+    return [{"t": n["t"] - start, "code": n["code"]} for n in notes[:MAX_NOTES]]
+
+
+def compose(tribe: dict, examples: list[list[dict]], budget: Budget | None = None) -> dict:
+    """A melody for the Tribe. The model gets its averages as targets and one retry; a melody that still misses them is
+    replaced by a variation of the example closest to the Tribe, so what lands on the map always sounds like the group."""
+    names = [n["name"] for n in NOTES]
+    name_en = tribe.get("name_en") or tribe["name"]
+    facts = tribe["facts"]
+    target = compose_target(facts)
+    count = target["noteCount"]
+    task = (
+        "Componha uma melodia no estilo desta tribo, para que o FastPath a reconheça como dela. Alvos obrigatórios "
+        f"(campo target): {count} notas (entre {round(count * (1 - COMPOSE_TOLERANCE))} e {round(count * (1 + COMPOSE_TOLERANCE))}) "
+        f"e cerca de {target['notesPerSecond']} notas por segundo, ou seja, a última nota perto de t={target['lastNoteMs']}. "
+        "Imite o desenho e o ritmo dos exemplos (pausas, subidas, repetições, rajadas) sem copiá-los nota por nota, "
+        f"e prefira as notas favoritas da tribo. Use apenas as notas {names}. 't' é o tempo em ms desde a primeira nota "
+        f"(começa em 0, crescente, máximo {MAX_DURATION_MS - 500}). Dê também um título curto e uma frase explicando a intenção. "
+        'Responda: {"title": "...", "text": "...", "title_en": "...", "text_en": "...", "notes": [{"note": "C4", "t": 0}]}'
+    )
+    payload = {
+        "tribe": {
+            **{k: tribe.get(k) for k in ("name", "description", "name_en", "description_en")},
+            "facts": {**facts, "favoriteNotes": [LABEL_TO_NAME.get(n, n) for n in facts.get("favoriteNotes", [])]},
+        },
+        "target": target,
+        "examples": examples,
+    }
+    answered = False
+    for _ in range(2):
+        # Gemini 3.x advises against lowering the temperature; the targets and the check below steer the melody instead.
+        result = chat_json(task, payload, temperature=1.0, budget=budget)
+        if result is None:
+            break
+        answered = True
+        notes = _parsed_notes(result)
+        if fits_tribe(notes, target):
+            texts = _both({**result, "title": result.get("title") or f"Hino da tribo {tribe['name']}"}, "title", "text")
+            if not result.get("title_en"):
+                texts["title_en"] = f"{name_en} anthem"
+            return {**texts, "notes": notes, "generatedBy": "llm"}
+        got = melody_facts(notes) if notes else {"noteCount": 0, "notesPerSecond": 0}
+        task += (
+            f" Sua tentativa anterior teve {got['noteCount']} notas e {got['notesPerSecond']} notas por segundo, "
+            "fora dos alvos: corrija."
+        )
+    why, why_en = (
+        ("O LLM não acertou o ritmo da tribo", "The LLM missed the tribe's pace") if answered
+        else ("LLM indisponível", "LLM unavailable")
+    )
     return {
         "title": f"Hino da tribo {tribe['name']}",
-        "text": "Composição de reserva (LLM indisponível): uma variação de uma melodia da própria tribo.",
+        "text": f"Composição de reserva ({why}): uma variação de uma melodia da própria tribo.",
         "title_en": f"{name_en} anthem",
-        "text_en": "Fallback composition (LLM unavailable): a variation of a melody from the tribe itself.",
-        "notes": _variation(examples) if examples else [
+        "text_en": f"Fallback composition ({why_en}): a variation of a melody from the tribe itself.",
+        "notes": _variation(_closest(examples, target)) if examples else [
             {"t": float(t), "code": c}
-            for t, c in _FALLBACK_SHAPES[next((t for t in tribe["facts"]["commonTags"] if t in _FALLBACK_SHAPES), "sobe a escada")]
+            for t, c in _FALLBACK_SHAPES[next((t for t in facts["commonTags"] if t in _FALLBACK_SHAPES), "sobe a escada")]
         ],
         "generatedBy": "template",
     }
 
 
-def _variation(examples: list[list[dict]]) -> list[dict]:
+def _closest(examples: list[list[dict]], target: dict) -> list[dict]:
+    """The example whose note count and pace are nearest the Tribe's averages."""
+
+    def distance(example: list[dict]) -> float:
+        facts = melody_facts([{"t": n["t"], "code": NAME_TO_CODE[n["note"]]} for n in example])
+        return sum(abs(facts[k] - target[k]) / target[k] for k in ("noteCount", "notesPerSecond") if target[k])
+
+    return min(examples, key=distance)
+
+
+def _variation(example: list[dict]) -> list[dict]:
     import random
 
-    rng = random.Random(len(examples[0]))
+    rng = random.Random(len(example))
     out = []
-    for n in examples[0]:
+    for n in example:
         code = NAME_TO_CODE[n["note"]]
         if rng.random() < 0.2:
             code = min(7, max(0, code + rng.choice([-1, 1])))

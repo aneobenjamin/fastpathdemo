@@ -133,6 +133,7 @@ def compose(scope: graph.EventScope, target_tribe: str, budget: llm.Budget | Non
     members = scope.run(
         """
         MATCH (p:Performance {eventId: $eventId})-[:IN_TRIBE {mode: $mode}]->(:Tribe {id: $id, eventId: $eventId})
+        WHERE NOT coalesce(p.isGenerated, false)
         RETURN p.id AS id ORDER BY p.isBot, rand() LIMIT 3
         """,
         mode=mode, id=target_tribe,
