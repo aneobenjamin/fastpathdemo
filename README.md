@@ -15,9 +15,9 @@ O FastPath transforma cada sequência de eventos no tempo em um embedding. Com e
 
 | Peça | Onde roda | O que faz |
 |---|---|---|
-| `web/` (React + Vite) | GitHub Pages | Celular: grava as notas direto no AuraDB via WebSocket seguro. Palco (`#/palco`): os 7 atos da apresentação |
-| `server/` (FastAPI) | Notebook do apresentador | Sessão Aura Graph Analytics, FastPath, KNN, tribos, layout e LLM |
-| AuraDB | Neo4j Aura | Fonte única: melodias, embeddings, tribos, `SIMILAR_TO` |
+| `web/` (React + Vite) | Cloud Run, servido pela própria API | Celular: toca e envia as notas para a API. Palco (`#/palco/<código>`): os 7 atos da apresentação |
+| `server/` (FastAPI) | Cloud Run (`fastpath-music`, 1 instância sempre ligada) | Events, sessão Aura Graph Analytics, FastPath, KNN, tribos, layout e Gemini no Vertex AI. Credenciais só no Secret Manager |
+| AuraDB | Neo4j Aura Pro | Fonte única: melodias, embeddings, tribos, `SIMILAR_TO` |
 
 O FastPath roda numa sessão do **Aura Graph Analytics** (`gds.fast_path.mutate`, preview). Sem chaves de API, use `FASTPATH_BACKEND=local` para ensaiar com uma reimplementação local em NumPy; o palco mostra o selo "Simulação NumPy, não é o FastPath da Neo4j". Se a sessão AGA falhar, o servidor mostra o erro real e **nunca** troca para o NumPy em silêncio.
 
@@ -25,13 +25,13 @@ O FastPath roda numa sessão do **Aura Graph Analytics** (`gds.fast_path.mutate`
 
 Com o [Setup](#setup) feito uma vez, a apresentação se resume a:
 
-1. **Suba o backend** no notebook:
+1. **Abra a URL do serviço** no Cloud Run (nada para instalar). Para ensaiar no notebook, suba a API localmente:
 
    ```bash
    cd server && .venv/bin/uvicorn app.main:create_app --factory --port 8000 --reload
    ```
 
-2. **Crie um Event** em `#/novo` (guarde o Presenter code) e **abra o palco** do Event em `#/palco/<EVENT CODE>`, que pede o Presenter code se este navegador não o conhece. Antes, o palco abria sem código; hoje cada Event tem o seu. Endereço antigo para referência: [aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco](https://aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco). Para rodar o site localmente, use `cd web && npm run dev` e abra `http://127.0.0.1:5173/#/palco`.
+2. **Crie um Event** em `#/novo` (guarde o Presenter code) e **abra o palco** do Event em `#/palco/<EVENT CODE>`, que pede o Presenter code se este navegador não o conhece. Para rodar o site localmente, use `cd web && npm run dev` e abra `http://127.0.0.1:5173/#/palco`.
 3. **Prepare na engrenagem** (canto do palco):
    - *Aquecer sessão AGA*: cria a sessão AGA **deste Event**, cerca de 1 a 2 minutos. Se a anterior expirou, o servidor percebe e cria outra.
    - *Criar ecos robôs (36)*, se a galáxia estiver vazia. Faz o mesmo que o `scripts/seed.py`.
@@ -113,14 +113,15 @@ cp .env.example .env.local     # só o endereço da API; o site não guarda cred
 npm install && npm run dev     # http://127.0.0.1:5173  |  palco: http://127.0.0.1:5173/#/palco
 ```
 
-### 4. GitHub Pages
+### 4. Cloud Run
 
-1. Crie o repositório e faça push na `main`.
-2. Em *Settings > Pages*, escolha **GitHub Actions** como fonte.
-3. Em *Settings > Secrets and variables > Actions > Variables*, defina `VITE_API_URL` com o endereço da API.
-4. O workflow `.github/workflows/deploy.yml` (manual) publica `web/dist`. O site não leva senha: quem fala com o banco é só a API.
+O site e a API saem juntos, numa imagem só, como um serviço do Cloud Run (`fastpath-music`). Para publicar uma versão:
 
-O palco pode rodar direto do Pages, falando com a API local: `https://<usuario>.github.io/<repo>/?api=http://localhost:8000#/palco` (neste repositório, `https://aesbenjamin.github.io/fastpathdemo/?api=http://localhost:8000#/palco`). O Chrome permite chamar `localhost` a partir de uma página https. Se preferir rodar o palco em `localhost`, defina `VITE_PUBLIC_URL` com a URL do Pages para o QR code apontar para o lugar certo.
+```bash
+scripts/deploy.sh demo-2026-12-11   # uma tag; ou: scripts/deploy.sh main
+```
+
+O script roda no Cloud Shell ou com `gcloud` logado no notebook. Ele envia um `git archive` do commit (só arquivos versionados, nunca `credentials/` nem `.env`), fixa as configurações do serviço (conta de serviço, 1 instância sempre ligada, 2 GiB, acesso público) e liga cada variável de credencial ao seu segredo no Secret Manager pelo nome, sem valor nenhum. Antes de publicar, mostra a revisão no ar e o comando de rollback; depois, confere o `/api/health`. O passo a passo do dia da apresentação está em [`docs/runbook.md`](docs/runbook.md).
 
 > O navegador só fala com a API. Nenhuma credencial do banco entra no JavaScript público, e o CI falha se o driver do banco ou variáveis de credencial voltarem ao site.
 
