@@ -4,7 +4,7 @@ A demo usa três ideias que valem para qualquer domínio com eventos no tempo:
 
 | Na demo | No mundo real |
 |---|---|
-| `Performance` (a pessoa que tocou) | Nó base: cliente, conta, paciente, máquina, caso de processo, assinante |
+| `Performance` (a pessoa que tocou) | Nó base: cliente, conta, paciente, aluno, máquina, caso de processo, assinante |
 | `NoteEvent {noteCode}` | Evento com propriedade categórica: tipo de compra, transação, diagnóstico, alarme, atividade |
 | `t` (ms desde o início) | Timestamp do evento |
 | `obsTime` | Momento da observação: "hoje" ou a data de corte da previsão |
@@ -44,6 +44,14 @@ Os embeddings servem para:
 |---|---|---|---|
 | [Synthea](https://synthea.mitre.org/downloads) (sintético) | Paciente | Consultas, condições, procedimentos, medicações | Coortes de pacientes com a mesma trajetória clínica |
 | [MIMIC-IV Clinical Database Demo](https://physionet.org/content/mimic-iv-demo/) | Internação | Exames, prescrições, transferências entre unidades | Pacientes parecidos para apoiar o próximo passo de cuidado |
+
+### Educação
+
+Cada matrícula de um aluno numa disciplina é o nó base, e a jornada dele é a sequência de eventos: acessos ao material (aula, fórum, quiz), entregas de trabalho com nota e provas, com os dias contados desde o início da turma. Quem segue o caminho de quem desistiu (sumiço nas primeiras semanas, trabalho não entregue, queda de acessos) aparece como vizinho dos que desistiram, a tempo de a tutoria ligar e orientar o aluno. Para não vazar o futuro, a data de observação é o dia da decisão, e só entram eventos até esse dia.
+
+| Dataset | Nó base | Eventos | Pergunta |
+|---|---|---|---|
+| [OULAD, Open University Learning Analytics Dataset](https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset) (CC BY 4.0) | Matrícula do aluno na disciplina | Cliques diários por tipo de material, entregas de trabalhos com nota, resultado final (aprovado, reprovado, desistiu) | Quais alunos, no dia da decisão, já repetem a jornada de quem desistiu? Para quem a tutoria liga esta semana? |
 
 ### Manutenção preditiva
 

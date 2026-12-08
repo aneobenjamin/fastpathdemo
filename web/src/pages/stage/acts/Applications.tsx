@@ -11,14 +11,14 @@ type Detail = { person: string; note: string; time: string; tribe: string; value
 
 const MAPPING: Record<Lang, Mapping[]> = {
   pt: [
-    { from: 'Pessoa', to: 'Cliente, paciente, conta, máquina' },
-    { from: 'Nota', to: 'Evento: compra, login, consulta, alarme' },
+    { from: 'Pessoa', to: 'Cliente, aluno, paciente, máquina' },
+    { from: 'Nota', to: 'Evento: compra, login, entrega, alarme' },
     { from: 'Tempo', to: 'Quando aconteceu, relativo a hoje' },
     { from: 'Tribo', to: 'Segmento comportamental' },
   ],
   en: [
-    { from: 'Person', to: 'Customer, patient, account, machine' },
-    { from: 'Note', to: 'Event: purchase, login, visit, alarm' },
+    { from: 'Person', to: 'Customer, student, patient, machine' },
+    { from: 'Note', to: 'Event: purchase, login, assignment, alarm' },
     { from: 'Time', to: 'When it happened, relative to today' },
     { from: 'Tribe', to: 'Behavioural segment' },
   ],
@@ -29,7 +29,8 @@ const USES: Record<Lang, Use[]> = {
     { color: '#2EC4FF', title: 'Jornada do cliente', text: 'Encontrar clientes com a mesma trajetória de navegação, compra e atendimento para prever conversão ou churn.', data: 'Olist, REES46 eCommerce, Retailrocket', gaps: [0, 0.07, 0.24, 0.3, 0.62, 0.9], events: { 0: 'visita', 2: 'carrinho', 4: 'cupom', 5: 'compra' } },
     { color: '#FF3D71', title: 'Fraude e risco', text: 'Três logins falhos em 5 segundos não é o mesmo que em um mês. Vetores capturam o ritmo da fraude.', data: 'PaySim, IBM Credit Card Transactions', gaps: [0, 0.04, 0.08, 0.12, 0.85, 0.89], events: { 0: '3 falhas em 5s', 4: 'saque' } },
     { color: '#3DDC97', title: 'Saúde', text: 'Pacientes com históricos parecidos de consultas, exames e internações, para coortes e próximos passos.', data: 'Synthea, MIMIC-IV Demo', gaps: [0, 0.3, 0.38, 0.7, 0.95], events: { 0: 'consulta', 1: 'exames', 3: 'internação', 4: 'alta' } },
-    { color: '#FFD23F', title: 'Manutenção preditiva', text: 'Sequências de alarmes e leituras de sensores que antecedem falhas em equipamentos.', data: 'NASA C-MAPSS', gaps: [0, 0.25, 0.5, 0.68, 0.8, 0.88, 0.94], events: { 0: 'vibração', 2: 'calor', 4: 'alarmes', 6: 'falha' } },
+    { color: '#FF8A3D', title: 'Educação', text: 'A jornada do aluno (acessos, trabalhos, provas) mostra quem segue o caminho de quem desistiu, a tempo de a tutoria orientar.', data: 'OULAD (Open University)', gaps: [0, 0.12, 0.24, 0.42, 0.55, 0.95], events: { 0: 'matrícula', 2: 'aulas', 3: 'trabalho', 5: 'evasão' } },
+    { color: '#FFD23F', title: 'Manutenção preditiva', text: 'Sequências de alarmes e leituras de sensores que antecedem falhas em equipamentos.', data: 'NASA C-MAPSS', gaps: [0, 0.25, 0.5, 0.68, 0.8, 0.88, 0.94], events: { 0: 'vibração', 2: 'calor', 3: 'alarmes', 6: 'falha' } },
     { color: '#9B5CFF', title: 'Processos e operações', text: 'Casos de um processo (crédito, sinistro, pedido) com o mesmo caminho e o mesmo tempo entre etapas.', data: 'BPI Challenge 2017', gaps: [0, 0.2, 0.4, 0.6, 0.8], events: { 0: 'abertura', 1: 'análise', 2: 'pendência', 3: 'oferta', 4: 'aprovação' } },
     { color: '#FF4FD8', title: 'Conteúdo e streaming', text: 'Usuários que consomem na mesma ordem e no mesmo ritmo, para recomendação e retenção.', data: 'KKBox Churn, Last.fm 1K', gaps: [0, 0.08, 0.16, 0.42, 0.5, 0.58, 0.84, 0.92], events: { 0: 'maratona', 3: 'maratona', 6: 'maratona' } },
   ],
@@ -37,7 +38,8 @@ const USES: Record<Lang, Use[]> = {
     { color: '#2EC4FF', title: 'Customer journey', text: 'Find customers with the same browsing, purchase and support path to predict conversion or churn.', data: 'Olist, REES46 eCommerce, Retailrocket', gaps: [0, 0.07, 0.24, 0.3, 0.62, 0.9], events: { 0: 'visit', 2: 'cart', 4: 'coupon', 5: 'purchase' } },
     { color: '#FF3D71', title: 'Fraud and risk', text: 'Three failed logins in 5 seconds is not the same as in a month. Vectors capture the rhythm of fraud.', data: 'PaySim, IBM Credit Card Transactions', gaps: [0, 0.04, 0.08, 0.12, 0.85, 0.89], events: { 0: '3 failures in 5s', 4: 'withdrawal' } },
     { color: '#3DDC97', title: 'Healthcare', text: 'Patients with similar histories of visits, tests and admissions, for cohorts and next steps.', data: 'Synthea, MIMIC-IV Demo', gaps: [0, 0.3, 0.38, 0.7, 0.95], events: { 0: 'visit', 1: 'tests', 3: 'admission', 4: 'discharge' } },
-    { color: '#FFD23F', title: 'Predictive maintenance', text: 'Sequences of alarms and sensor readings that come before equipment failures.', data: 'NASA C-MAPSS', gaps: [0, 0.25, 0.5, 0.68, 0.8, 0.88, 0.94], events: { 0: 'vibration', 2: 'heat', 4: 'alarms', 6: 'failure' } },
+    { color: '#FF8A3D', title: 'Education', text: 'A student\'s journey (logins, assignments, exams) shows who is on the path of those who dropped out, in time to step in.', data: 'OULAD (Open University)', gaps: [0, 0.12, 0.24, 0.42, 0.55, 0.95], events: { 0: 'enrolment', 2: 'classes', 3: 'assignment', 5: 'dropout' } },
+    { color: '#FFD23F', title: 'Predictive maintenance', text: 'Sequences of alarms and sensor readings that come before equipment failures.', data: 'NASA C-MAPSS', gaps: [0, 0.25, 0.5, 0.68, 0.8, 0.88, 0.94], events: { 0: 'vibration', 2: 'heat', 3: 'alarms', 6: 'failure' } },
     { color: '#9B5CFF', title: 'Processes and operations', text: 'Cases of a process (loan, claim, order) with the same path and the same time between steps.', data: 'BPI Challenge 2017', gaps: [0, 0.2, 0.4, 0.6, 0.8], events: { 0: 'opening', 1: 'review', 2: 'pending', 3: 'offer', 4: 'approval' } },
     { color: '#FF4FD8', title: 'Content and streaming', text: 'Users who consume in the same order and at the same pace, for recommendation and retention.', data: 'KKBox Churn, Last.fm 1K', gaps: [0, 0.08, 0.16, 0.42, 0.5, 0.58, 0.84, 0.92], events: { 0: 'binge', 3: 'binge', 6: 'binge' } },
   ],
@@ -53,6 +55,7 @@ const LINK = {
   ibm: 'https://www.kaggle.com/datasets/ealtman2019/credit-card-transactions',
   synthea: 'https://synthea.mitre.org/downloads',
   mimic: 'https://physionet.org/content/mimic-iv-demo/',
+  oulad: 'https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset',
   cmapss: 'https://www.kaggle.com/datasets/behrad3d/nasa-cmaps',
   bpi: 'https://data.4tu.nl/articles/dataset/BPI_Challenge_2017/12696884',
   kkbox: 'https://www.kaggle.com/c/kkbox-churn-prediction-challenge',
@@ -87,6 +90,13 @@ const DETAILS: Record<Lang, Detail[]> = {
       datasets: [
         { name: 'Synthea (sintético)', url: LINK.synthea, events: 'Consultas, condições, procedimentos, medicações', question: 'Coortes de pacientes com a mesma trajetória clínica' },
         { name: 'MIMIC-IV Clinical Database Demo', url: LINK.mimic, events: 'Exames, prescrições, transferências entre unidades', question: 'Pacientes parecidos para apoiar o próximo passo de cuidado' },
+      ],
+    },
+    {
+      person: 'Aluno numa disciplina (a matrícula)', note: 'Acesso ao material (aula, fórum, quiz), entrega de trabalho, nota, prova', time: 'Dias desde o início da turma, até o dia da decisão', tribe: 'Jornadas de estudo parecidas; uma delas é a de quem desiste',
+      value: 'Avisa a tutoria quem está repetindo o caminho de quem desistiu (sumiço nas primeiras semanas, trabalho não entregue, queda de acessos) enquanto ainda dá para orientar o aluno e evitar a evasão.',
+      datasets: [
+        { name: 'OULAD (Open University Learning Analytics)', url: LINK.oulad, events: 'Cliques diários por tipo de material, entregas de trabalhos com nota, resultado final', question: 'Quais alunos, no dia da decisão, já repetem a jornada de quem desistiu? Para quem a tutoria liga esta semana?' },
       ],
     },
     {
@@ -138,6 +148,13 @@ const DETAILS: Record<Lang, Detail[]> = {
       datasets: [
         { name: 'Synthea (synthetic)', url: LINK.synthea, events: 'Visits, conditions, procedures, medications', question: 'Patient cohorts with the same clinical path' },
         { name: 'MIMIC-IV Clinical Database Demo', url: LINK.mimic, events: 'Tests, prescriptions, transfers between units', question: 'Similar patients to support the next step of care' },
+      ],
+    },
+    {
+      person: 'Student in a module (the registration)', note: 'Access to material (lesson, forum, quiz), assignment submission, score, exam', time: 'Days since the course started, up to the decision day', tribe: 'Similar study journeys; one of them is that of students who drop out',
+      value: 'Tells advisors which students are repeating the path of those who dropped out (gone quiet in the first weeks, a missed assignment, falling activity) while there is still time to guide them and prevent the dropout.',
+      datasets: [
+        { name: 'OULAD (Open University Learning Analytics)', url: LINK.oulad, events: 'Daily clicks by type of material, assignment submissions with scores, final result', question: 'Which students, on the decision day, already repeat the journey of those who dropped out? Who should advisors call this week?' },
       ],
     },
     {
@@ -282,7 +299,7 @@ export function Applications() {
           ))}
         </div>
       </div>
-      <div className="grid flex-1 grid-cols-3 grid-rows-2 gap-5">
+      <div className="grid flex-1 grid-cols-4 grid-rows-2 gap-5">
         {USES[lang].map((u, i) => (
           <motion.button
             type="button"
