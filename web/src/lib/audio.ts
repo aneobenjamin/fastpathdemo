@@ -79,27 +79,56 @@ export function playNote(code: number, name: Voice = 'main') {
 
 export type Playback = { stop: () => void; durationMs: number }
 
-/** Schedules the melody on the audio clock and mirrors it with UI callbacks. */
+// Tone.PolySynth queues future notes on its own timer, which releaseAll() does not cancel,
+// so each note is handed to the synth only this far ahead of its time.
+const LOOKAHEAD_MS = 150
+
+const active = new Set<Playback>()
+
+export function stopAllPlayback() {
+  active.forEach((p) => p.stop())
+}
+
+/**
+ * Schedules the melody on the audio clock and mirrors it with UI callbacks.
+ * Starting a melody stops every other one, unless `alongside` is set (the Duel's "together").
+ */
 export function playSequence(
   notes: NoteEvent[],
-  opts: { voice?: Voice; onNote?: (index: number) => void; onEnd?: () => void; delayMs?: number } = {},
+  opts: {
+    voice?: Voice
+    onNote?: (index: number) => void
+    onStop?: () => void
+    onEnd?: () => void
+    delayMs?: number
+    alongside?: boolean
+  } = {},
 ): Playback {
+  if (!opts.alongside) stopAllPlayback()
   if (Tone.getContext().state !== 'running') void Tone.start()
   const synth = voice(opts.voice ?? 'main')
-  const delay = (opts.delayMs ?? 60) / 1000
-  const start = Tone.now() + delay
+  const delayMs = opts.delayMs ?? 60
+  const start = Tone.now() + delayMs / 1000
   const timers: number[] = []
   notes.forEach((n, i) => {
-    synth.triggerAttackRelease(NOTES[n.code].name, '8n', start + n.t / 1000)
-    timers.push(window.setTimeout(() => opts.onNote?.(i), delay * 1000 + n.t))
+    const at = start + n.t / 1000
+    timers.push(window.setTimeout(() => synth.triggerAttackRelease(NOTES[n.code].name, '8n', at), Math.max(0, delayMs + n.t - LOOKAHEAD_MS)))
+    timers.push(window.setTimeout(() => opts.onNote?.(i), delayMs + n.t))
   })
   const durationMs = (notes.at(-1)?.t ?? 0) + 600
-  timers.push(window.setTimeout(() => opts.onEnd?.(), delay * 1000 + durationMs))
-  return {
+  const halt = () => {
+    if (!active.delete(playback)) return false
+    timers.forEach(clearTimeout)
+    opts.onStop?.()
+    return true
+  }
+  const playback: Playback = {
     durationMs,
     stop: () => {
-      timers.forEach(clearTimeout)
-      synth.releaseAll()
+      if (halt()) synth.releaseAll()
     },
   }
+  active.add(playback)
+  timers.push(window.setTimeout(() => halt() && opts.onEnd?.(), delayMs + durationMs))
+  return playback
 }

@@ -10,8 +10,7 @@ export function usePlayback(voice: Voice = 'main') {
   const pb = useRef<Playback | null>(null)
   const raf = useRef(0)
 
-  const stop = useCallback(() => {
-    pb.current?.stop()
+  const reset = useCallback(() => {
     pb.current = null
     cancelAnimationFrame(raf.current)
     setPlaying(false)
@@ -19,27 +18,35 @@ export function usePlayback(voice: Voice = 'main') {
     setActiveIndex(null)
   }, [])
 
+  const stop = useCallback(() => {
+    pb.current?.stop()
+    reset()
+  }, [reset])
+
+  /** `alongside` keeps other melodies playing; only the Duel's "together" uses it. */
   const play = useCallback(
-    (notes: NoteEvent[], onEnd?: () => void) => {
+    (notes: NoteEvent[], onEnd?: () => void, { alongside = false } = {}) => {
       stop()
       if (!notes.length) return
       const start = performance.now() + 60
       setPlaying(true)
-      pb.current = playSequence(notes, {
+      const handle: Playback = playSequence(notes, {
         voice,
+        alongside,
         onNote: setActiveIndex,
-        onEnd: () => {
-          stop()
-          onEnd?.()
+        onStop: () => {
+          if (pb.current === handle) reset()
         },
+        onEnd,
       })
+      pb.current = handle
       const tick = () => {
         setPlayhead(Math.max(0, performance.now() - start))
         raf.current = requestAnimationFrame(tick)
       }
       tick()
     },
-    [stop, voice],
+    [stop, reset, voice],
   )
 
   useEffect(() => stop, [stop])

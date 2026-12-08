@@ -78,7 +78,7 @@ export function Duel({
 
   const playBoth = () => {
     pa.play(a.notes)
-    pb.play(b.notes)
+    pb.play(b.notes, undefined, { alongside: true })
   }
   const stopAll = () => {
     pa.stop()
