@@ -639,7 +639,8 @@ const TAG_EN: Record<string, string> = {
   médio: 'mid',
 }
 const ARCHETYPE_EN: Record<string, string> = {
-  Rajada: 'Burst',
+  Ligeiro: 'Burst',
+  Rajada: 'Burst', // Echoes created before the rename
   'Lento e Grave': 'Slow and Low',
   Escada: 'Staircase',
   'Ping-Pong': 'Ping-Pong',
