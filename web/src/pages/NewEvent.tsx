@@ -68,9 +68,14 @@ export function NewEvent() {
                 />
               </label>
               {error && <p role="alert" className="text-sm text-[#FF6B8B]">{error}</p>}
-              <Button size="lg" disabled={!title.trim() || busy} onClick={() => void create()}>
-                {busy ? <><Spinner /> {t('event.new.creating')}</> : t('event.new.create')}
-              </Button>
+              <div className="flex flex-wrap items-center gap-4">
+                <Button size="lg" disabled={!title.trim() || busy} onClick={() => void create()}>
+                  {busy ? <><Spinner /> {t('event.new.creating')}</> : t('event.new.create')}
+                </Button>
+                <a href="#/palco" className="text-sm text-white/55 underline underline-offset-4">
+                  {t('event.new.open')}
+                </a>
+              </div>
             </motion.form>
           )}
         </main>

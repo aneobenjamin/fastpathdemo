@@ -26,9 +26,14 @@ function NoEvent() {
   const { t } = useI18n()
   return (
     <Notice title={t('p.noEventTitle')} text={t('p.noEventText')}>
-      <a href="#/novo" className="text-sm text-white/55 underline underline-offset-4">
-        {t('p.noEventPresenter')}
-      </a>
+      <div className="flex flex-col items-start gap-3">
+        <a href="#/novo" className="text-sm text-white/55 underline underline-offset-4">
+          {t('p.noEventPresenter')}
+        </a>
+        <a href="#/palco" className="text-sm text-white/55 underline underline-offset-4">
+          {t('p.noEventOpen')}
+        </a>
+      </div>
     </Notice>
   )
 }
