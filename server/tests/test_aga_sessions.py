@@ -11,10 +11,11 @@ from graphdatascience.session.aura_api import AuraApiError
 
 from app import aga_sessions
 from app.aga_sessions import AgaSessions
+from app.graph import EventScope
 
 from .conftest import make_settings
 from .fake_aga import FakeAura
-from .test_events import create, cypher, presenter
+from .test_events import MELODY, create, cypher, presenter
 from .test_presenter import seed, state
 from .test_runs import people, start, wait_for_run
 
@@ -140,6 +141,28 @@ def test_knn_uses_a_delta_threshold_inside_the_documented_range(client, aura):
 
     for call in aura.gds[name_of(event)].knn_calls:
         assert 0 < call["delta_threshold"] <= 1
+
+
+def test_a_performance_saved_during_a_run_waits_for_the_next_run(client, aura, monkeypatch):
+    event = ready_event(client)
+    read = EventScope.fetch_performances
+    late: dict[str, str] = {}
+
+    def read_then_an_echo_arrives(scope):
+        rows = read(scope)
+        late.setdefault("id", scope.add_performance("Late", MELODY, is_bot=True))
+        return rows
+
+    with monkeypatch.context() as patch:
+        patch.setattr(EventScope, "fetch_performances", read_then_an_echo_arrives)
+        finished = run_to_end(client, event)
+
+    assert finished["status"] == "done", finished
+    links = "MATCH (:Performance {id: $id})-[r:IN_TRIBE|SIMILAR_TO]-() RETURN count(r) AS n"
+    assert cypher(links, id=late["id"])[0]["n"] == 0
+
+    assert run_to_end(client, event)["status"] == "done"
+    assert cypher(links, id=late["id"])[0]["n"] > 0
 
 
 # --- the cap -----------------------------------------------------------------------------------------
