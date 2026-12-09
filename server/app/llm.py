@@ -36,6 +36,16 @@ LANG_RULE = {
     ),
 }
 
+PT_NAMES = (
+    "Em português, escreva como um brasileiro falaria, não como tradução do inglês: crie o texto em português primeiro "
+    "e só depois adapte para o inglês. Prefira expressões do dia a dia no Brasil, no estilo de 'Dedos Ligeiros', "
+    "'Devagar e Sempre', 'Vai e Vem', 'Calmaria e Estouro', 'Pé no Acelerador' ou 'Batida Certinha' (é só o estilo: "
+    "não copie esses exemplos). No máximo um adjetivo por nome. Evite decalques do inglês como 'rajada', 'disparo', "
+    "'pulsar', 'espaçados' ou 'marcados', e combinações contraditórias como 'explosão silenciosa'. Não comece frases "
+    "com gerúndio ('Tocando...', 'Ostentando...'); comece pelo sujeito ('Essa turma...', 'Eles...')."
+)
+
+
 class Budget:
     """The language-model calls one Event may still make. `exhausted` tells the run it fell back to rule-based texts."""
 
@@ -92,7 +102,7 @@ _TAG_NAMES = {
                        "Downhill", "Sequences that run down the keyboard."),
     "ping-pong": ("Ping-Pong", "Duas notas indo e voltando, como uma bolinha.",
                   "Ping-Pong", "Two notes going back and forth, like a ball."),
-    "silêncio e explosão": ("Silêncio e Explosão", "Começam com calma e terminam numa rajada.",
+    "silêncio e explosão": ("Silêncio e Explosão", "Começam com calma e terminam num estouro de notas.",
                             "Silence and Burst", "They start calm and end in a burst."),
     "metrônomo": ("Metrônomos Humanos", "Ritmo constante, quase uma máquina.",
                   "Human Metronomes", "Steady rhythm, almost a machine."),
@@ -109,7 +119,7 @@ def name_tribes(tribes: list[dict], budget: Budget | None = None) -> dict[str, d
         "baseado nas estatísticas. Nomes devem ser distintos entre si. "
         "Compare as tribos entre si: 'rápida' só vale para quem tem notesPerSecond acima da média do conjunto, "
         "'lenta' ou 'contemplativa' para quem está abaixo. Destaque o que diferencia cada tribo das outras, "
-        "e não repita a mesma característica em todas. "
+        f"e não repita a mesma característica em todas. {PT_NAMES} "
         'Responda: {"tribes": [{"id": "...", "name": "...", "description": "...", "name_en": "...", "description_en": "..."}]}',
         {"tribes": [{"id": t["id"], **t["facts"]} for t in tribes]},
         budget=budget,
@@ -183,7 +193,7 @@ def profiles(people: list[dict], budget: Budget | None = None) -> dict[str, dict
         result = chat_json(
             "Para cada pessoa, crie um card de perfil musical: um título curto e marcante (2 a 4 palavras) "
             "e um texto de no máximo 2 frases que cite 1 ou 2 fatos concretos da melodia dela, a tribo e a "
-            "alma gêmea musical (quando houver). Nos campos _en use tribeName_en e soulmate_en. "
+            f"alma gêmea musical (quando houver). Nos campos _en use tribeName_en e soulmate_en. {PT_NAMES} "
             'Responda: {"profiles": [{"id": "...", "title": "...", "text": "...", "title_en": "...", "text_en": "..."}]}',
             {"people": [{k: p.get(k) for k in keys} for p in chunk]},
             budget=budget,
@@ -338,7 +348,7 @@ def compose(
         "Componha uma melodia no estilo desta tribo, para que o FastPath a reconheça como dela. Alvos obrigatórios "
         f"(campo target): {count} notas (entre {round(count * (1 - COMPOSE_TOLERANCE))} e {round(count * (1 + COMPOSE_TOLERANCE))}) "
         f"e cerca de {target['notesPerSecond']} notas por segundo, ou seja, a última nota perto de t={target['lastNoteMs']}. "
-        "Imite o desenho e o ritmo dos exemplos (pausas, subidas, repetições, rajadas) sem copiá-los nota por nota, "
+        "Imite o desenho e o ritmo dos exemplos (pausas, subidas, repetições, sequências rápidas) sem copiá-los nota por nota, "
         f"e prefira as notas favoritas da tribo. Use apenas as notas {names}. 't' é o tempo em ms desde a primeira nota "
         f"(começa em 0, crescente, máximo {MAX_DURATION_MS - 500}). Dê também um título curto e uma frase explicando a intenção. "
         'Responda: {"title": "...", "text": "...", "title_en": "...", "text_en": "...", "notes": [{"note": "C4", "t": 0}]}'

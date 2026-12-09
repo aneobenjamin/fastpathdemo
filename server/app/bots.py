@@ -7,7 +7,7 @@ import numpy as np
 from .config import MAX_DURATION_MS
 
 ARCHETYPES = {
-    "rajada": "Rajada",
+    "rajada": "Ligeiro",
     "lento_grave": "Lento e Grave",
     "escada": "Escada",
     "ping_pong": "Ping-Pong",

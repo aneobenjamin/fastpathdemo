@@ -22,7 +22,8 @@ TAG_EN = {
 }
 
 ARCHETYPE_EN = {
-    "Rajada": "Burst",
+    "Ligeiro": "Burst",
+    "Rajada": "Burst",  # Echoes created before the rename
     "Lento e Grave": "Slow and Low",
     "Escada": "Staircase",
     "Ping-Pong": "Ping-Pong",

@@ -678,3 +678,11 @@ def test_the_fake_adapter_records_what_it_was_asked(client):
         ai.reset()
 
     assert fake.calls == [("sistema", "usuário")]
+
+
+def test_echo_names_read_in_english_under_the_new_and_the_old_archetype_name():
+    from app.i18n import bot_name
+
+    assert bots.make_bots(per_archetype=1)[0]["name"] == "Eco Ligeiro 1"
+    assert bot_name("Eco Ligeiro 3", "en") == "Echo Burst 3"
+    assert bot_name("Eco Rajada 3", "en") == "Echo Burst 3"
