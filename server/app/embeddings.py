@@ -36,15 +36,17 @@ def compute(scope: EventScope, performances: list[dict], report: Callable[[str],
     if settings.backend == "local":
         return _numpy(performances, report)
     if settings.backend == "aga":
-        return _aga(scope, report)
+        return _aga(scope, {p["id"] for p in performances}, report)
     raise EngineUnavailable("i18n:engine_unknown")
 
 
-def _aga(scope: EventScope, report: Callable[[str], None]) -> Embedded:
+def _aga(scope: EventScope, perf_ids: set[str], report: Callable[[str], None]) -> Embedded:
     from graphdatascience.session import SessionStatusError
 
     sessions = aga_sessions.sessions
-    node_to_perf = scope.node_id_map()
+    # The projection reads the Event again a few seconds later. A Performance saved in between (an Echo still
+    # being added, a late Participant) stays out of this run's vectors and KNN pairs and joins the next run.
+    node_to_perf = {node: pid for node, pid in scope.node_id_map().items() if pid in perf_ids}
     try:
         for attempt in (1, 2):
             try:
