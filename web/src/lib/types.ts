@@ -185,6 +185,7 @@ export type MyResult = {
   tribeId: string | null
   soulmate: string | null
   soulmateIsBot: boolean | null
+  soulmateNotes?: NoteEvent[]
   score: number | null
   notesPerSecond: number | null
 }

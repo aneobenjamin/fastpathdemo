@@ -425,7 +425,16 @@ function Waiting({ name, notes }: { name: string; notes: NoteEvent[] }) {
 function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEvent[]; result: MyResult; onAgain: () => void }) {
   const { t, loc, lang } = useI18n()
   const playback = usePlayback()
+  const [playingWhose, setPlayingWhose] = useState<'mine' | 'mate'>('mine')
   const color = tribeColor(result.tribeId)
+  const mateNotes = result.soulmateNotes ?? []
+  const toggle = (whose: 'mine' | 'mate') => {
+    if (playback.playing && playingWhose === whose) return playback.stop()
+    setPlayingWhose(whose)
+    playback.play(whose === 'mine' ? notes : mateNotes)
+  }
+  const playingMine = playback.playing && playingWhose === 'mine'
+  const playingMate = playback.playing && playingWhose === 'mate'
   return (
     <div className="flex flex-1 flex-col justify-center gap-5 py-4" style={{ perspective: 1200 }}>
       <div className="flex justify-end">
@@ -449,7 +458,7 @@ function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEve
         <p className="mt-4 text-[15px] leading-relaxed text-white/75">{loc(result, 'profileText')}</p>
 
         <div className="mt-6 h-24 rounded-2xl bg-black/25 p-2">
-          <PianoRoll notes={notes} playhead={playback.playhead} activeIndex={playback.activeIndex} height={80} compact />
+          <PianoRoll notes={notes} playhead={playingMine ? playback.playhead : null} activeIndex={playingMine ? playback.activeIndex : null} height={80} compact />
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-2 text-center">
@@ -459,22 +468,34 @@ function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEve
         </div>
 
         {result.soulmate && (
-          <div className="mt-5 flex items-center justify-between rounded-2xl bg-white/5 px-4 py-3">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.soulmate')}</p>
-              <p className="font-display text-lg font-semibold">
-                {result.soulmateIsBot ? botName(result.soulmate, lang) : result.soulmate}
-                {result.soulmateIsBot && <span className="ml-2 text-xs text-white/40">{t('p.botTag')}</span>}
-              </p>
+          <div className="mt-5 rounded-2xl bg-white/5 px-4 py-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.soulmate')}</p>
+                <p className="font-display text-lg font-semibold">
+                  {result.soulmateIsBot ? botName(result.soulmate, lang) : result.soulmate}
+                  {result.soulmateIsBot && <span className="ml-2 text-xs text-white/40">{t('p.botTag')}</span>}
+                </p>
+              </div>
+              {result.score != null && <span className="font-mono text-2xl font-bold text-gradient">{Math.round(result.score * 100)}</span>}
             </div>
-            {result.score != null && <span className="font-mono text-2xl font-bold text-gradient">{Math.round(result.score * 100)}</span>}
+            {mateNotes.length > 0 && (
+              <div className="mt-3 flex items-center gap-3">
+                <div className="h-14 flex-1 rounded-xl bg-black/25 p-1.5">
+                  <PianoRoll notes={mateNotes} playhead={playingMate ? playback.playhead : null} activeIndex={playingMate ? playback.activeIndex : null} height={44} compact />
+                </div>
+                <Button variant="soft" size="sm" onClick={() => toggle('mate')}>
+                  <PlayIcon playing={playingMate} /> <span className="whitespace-nowrap">{t('p.listenSoulmate')}</span>
+                </Button>
+              </div>
+            )}
           </div>
         )}
         <p className="mt-4 text-center font-mono text-[10px] uppercase tracking-[0.25em] text-white/30">{name}</p>
       </motion.div>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="soft" onClick={() => (playback.playing ? playback.stop() : playback.play(notes))}>
-          <PlayIcon playing={playback.playing} /> <span className="whitespace-nowrap">{t('p.listenAgain')}</span>
+        <Button variant="soft" onClick={() => toggle('mine')}>
+          <PlayIcon playing={playingMine} /> <span className="whitespace-nowrap">{t('p.listenAgain')}</span>
         </Button>
         <Button variant="ghost" onClick={onAgain}>
           {t('p.playAnother')}

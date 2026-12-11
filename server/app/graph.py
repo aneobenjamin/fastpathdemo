@@ -246,11 +246,16 @@ class EventScope:
             MATCH (p:Performance {id: $id, eventId: $eventId})
             OPTIONAL MATCH (p)-[:IN_TRIBE {mode: 'full'}]->(t:Tribe)
             OPTIONAL MATCH (p)-[s:SIMILAR_TO {mode: 'full', rank: 1}]->(m:Performance)
+            CALL (m) {
+              MATCH (e:NoteEvent {perfId: m.id, eventId: $eventId})
+              WITH e ORDER BY e.seq
+              RETURN collect({t: e.t, code: e.noteCode}) AS soulmateNotes
+            }
             RETURN p.profileTitle AS profileTitle, p.profileText AS profileText,
                    p.profileTitle_en AS profileTitle_en, p.profileText_en AS profileText_en, p.originality AS originality,
                    p.notesPerSecond AS notesPerSecond, t.name AS tribeName, t.description AS tribeDescription,
                    t.name_en AS tribeName_en, t.description_en AS tribeDescription_en, t.id AS tribeId,
-                   m.name AS soulmate, m.isBot AS soulmateIsBot, s.score AS score
+                   m.name AS soulmate, m.isBot AS soulmateIsBot, s.score AS score, soulmateNotes
             """,
             id=performance_id,
         )

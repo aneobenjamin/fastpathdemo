@@ -65,6 +65,7 @@ const pt = {
   'p.soulmate': 'alma gêmea musical',
   'p.botTag': '(eco robô)',
   'p.listenAgain': 'Ouvir de novo',
+  'p.listenSoulmate': 'Ouvir',
   'p.playAnother': 'Tocar outra',
 
   'stage.offlineA': 'Backend fora do ar em',
@@ -378,6 +379,7 @@ const en: Record<Key, string> = {
   'p.soulmate': 'musical soulmate',
   'p.botTag': '(echo bot)',
   'p.listenAgain': 'Listen again',
+  'p.listenSoulmate': 'Listen',
   'p.playAnother': 'Play another',
 
   'stage.offlineA': 'Backend is down at',
