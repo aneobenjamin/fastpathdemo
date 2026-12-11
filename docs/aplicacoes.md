@@ -59,11 +59,13 @@ Cada matrícula de um aluno numa disciplina é o nó base, e a jornada dele é a
 |---|---|---|---|
 | [NASA C-MAPSS Turbofan](https://www.kaggle.com/datasets/behrad3d/nasa-cmaps) | Motor | Leituras de sensores discretizadas em faixas (ex.: "temperatura alta") | Motores com a mesma escalada de sinais antes da falha |
 
-### Processos e operações (process mining)
+### Próxima melhor ação (vendas de crédito)
+
+Vendedores entram em contato com clientes para vender empréstimos. As jornadas que viraram empréstimo são agrupadas pelo que aconteceu **antes** do fechamento. A jornada em andamento é comparada com esses grupos, e o passo que veio a seguir nas jornadas parecidas é a próxima melhor ação sugerida ao vendedor.
 
 | Dataset | Nó base | Eventos | Pergunta |
 |---|---|---|---|
-| [BPI Challenge 2017](https://data.4tu.nl/articles/dataset/BPI_Challenge_2017/12696884) | Pedido de crédito | Atividades do processo (`A_Create`, `O_Offer`, `W_Validate`…) | Casos com o mesmo caminho e o mesmo tempo entre etapas; quais terminam cancelados? |
+| [BPI Challenge 2017](https://data.4tu.nl/articles/dataset/BPI_Challenge_2017/12696884) | Pedido de empréstimo | Atividades do processo (`A_Create`, `O_Offer`, `W_Call after offers`, `O_Accepted`…) | Com quais pedidos aceitos, cortados antes do aceite, o pedido em andamento se parece? Que atividade veio a seguir neles? |
 
 ### Conteúdo e streaming
 
