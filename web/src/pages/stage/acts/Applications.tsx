@@ -31,7 +31,7 @@ const USES: Record<Lang, Use[]> = {
     { color: '#3DDC97', title: 'Saúde', text: 'Pacientes com históricos parecidos de consultas, exames e internações, para coortes e próximos passos.', data: 'Synthea, MIMIC-IV Demo', gaps: [0, 0.3, 0.38, 0.7, 0.95], events: { 0: 'consulta', 1: 'exames', 3: 'internação', 4: 'alta' } },
     { color: '#FF8A3D', title: 'Educação', text: 'A jornada do aluno (acessos, trabalhos, provas) mostra quem segue o caminho de quem desistiu, a tempo de a tutoria orientar.', data: 'OULAD (Open University)', gaps: [0, 0.12, 0.24, 0.42, 0.55, 0.95], events: { 0: 'matrícula', 2: 'aulas', 3: 'trabalho', 5: 'evasão' } },
     { color: '#FFD23F', title: 'Manutenção preditiva', text: 'Sequências de alarmes e leituras de sensores que antecedem falhas em equipamentos.', data: 'NASA C-MAPSS', gaps: [0, 0.25, 0.5, 0.68, 0.8, 0.88, 0.94], events: { 0: 'vibração', 2: 'calor', 3: 'alarmes', 6: 'falha' } },
-    { color: '#9B5CFF', title: 'Próxima melhor ação', text: 'Compara a jornada de um cliente de crédito com as que viraram empréstimo, olhando só o que veio antes do fechamento, e sugere ao vendedor o próximo passo.', data: 'BPI Challenge 2017', gaps: [0, 0.16, 0.34, 0.54, 0.8], events: { 0: 'contato', 1: 'ligação', 2: 'simulação', 3: 'próxima ação?', 4: 'empréstimo' } },
+    { color: '#9B5CFF', title: 'Vendas e crédito', text: 'Identificar a próxima melhor ação para fechar uma venda, com base nas jornadas de sucesso.', data: 'BPI Challenge 2017', gaps: [0, 0.16, 0.34, 0.54, 0.8], events: { 0: 'contato', 1: 'ligação', 2: 'simulação', 3: 'próxima ação?', 4: 'empréstimo' } },
     { color: '#FF4FD8', title: 'Conteúdo e streaming', text: 'Usuários que consomem na mesma ordem e no mesmo ritmo, para recomendação e retenção.', data: 'KKBox Churn, Last.fm 1K', gaps: [0, 0.08, 0.16, 0.42, 0.5, 0.58, 0.84, 0.92], events: { 0: 'maratona', 3: 'maratona', 6: 'maratona' } },
   ],
   en: [
@@ -40,7 +40,7 @@ const USES: Record<Lang, Use[]> = {
     { color: '#3DDC97', title: 'Healthcare', text: 'Patients with similar histories of visits, tests and admissions, for cohorts and next steps.', data: 'Synthea, MIMIC-IV Demo', gaps: [0, 0.3, 0.38, 0.7, 0.95], events: { 0: 'visit', 1: 'tests', 3: 'admission', 4: 'discharge' } },
     { color: '#FF8A3D', title: 'Education', text: 'A student\'s journey (logins, assignments, exams) shows who is on the path of those who dropped out, in time to step in.', data: 'OULAD (Open University)', gaps: [0, 0.12, 0.24, 0.42, 0.55, 0.95], events: { 0: 'enrolment', 2: 'classes', 3: 'assignment', 5: 'dropout' } },
     { color: '#FFD23F', title: 'Predictive maintenance', text: 'Sequences of alarms and sensor readings that come before equipment failures.', data: 'NASA C-MAPSS', gaps: [0, 0.25, 0.5, 0.68, 0.8, 0.88, 0.94], events: { 0: 'vibration', 2: 'heat', 3: 'alarms', 6: 'failure' } },
-    { color: '#9B5CFF', title: 'Next best action', text: 'Compares a borrower\'s journey with the ones that became a loan, looking only at what came before closing, and suggests the loan officer\'s next step.', data: 'BPI Challenge 2017', gaps: [0, 0.16, 0.34, 0.54, 0.8], events: { 0: 'lead', 1: 'call', 2: 'quote', 3: 'next action?', 4: 'loan' } },
+    { color: '#9B5CFF', title: 'Sales and lending', text: 'Find the next best action to close a sale, based on successful journeys.', data: 'BPI Challenge 2017', gaps: [0, 0.16, 0.34, 0.54, 0.8], events: { 0: 'lead', 1: 'call', 2: 'quote', 3: 'next action?', 4: 'loan' } },
     { color: '#FF4FD8', title: 'Content and streaming', text: 'Users who consume in the same order and at the same pace, for recommendation and retention.', data: 'KKBox Churn, Last.fm 1K', gaps: [0, 0.08, 0.16, 0.42, 0.5, 0.58, 0.84, 0.92], events: { 0: 'binge', 3: 'binge', 6: 'binge' } },
   ],
 }
@@ -107,10 +107,10 @@ const DETAILS: Record<Lang, Detail[]> = {
       ],
     },
     {
-      person: 'Cliente em negociação de crédito (o lead)', note: 'Contato do vendedor (ligação, e-mail), simulação, documentos, proposta', time: 'Horas ou dias entre os contatos, até o fechamento (ou até hoje, na jornada em andamento)', tribe: 'Jornadas de sucesso parecidas, cortadas antes do fechamento',
-      value: 'Agrupa as jornadas que viraram empréstimo pelo que aconteceu antes do fechamento. Quando a jornada de hoje se parece com um desses grupos, o vendedor vê a próxima melhor ação: o passo que, nas jornadas parecidas, veio a seguir e levou à venda.',
+      person: 'Cliente interessado em crédito', note: 'Contato do vendedor, simulação, proposta', time: 'Tempo entre os contatos', tribe: 'Jornadas de sucesso parecidas',
+      value: 'O vendedor vê a próxima melhor ação para fechar a venda, com base nas jornadas de sucesso parecidas com a do cliente.',
       datasets: [
-        { name: 'BPI Challenge 2017', url: LINK.bpi, events: 'Pedidos de empréstimo de um banco: A_Create, O_Offer, W_Call after offers, O_Accepted…', question: 'Com quais pedidos aceitos, cortados antes do aceite, o pedido em andamento se parece? Que atividade veio a seguir neles?' },
+        { name: 'BPI Challenge 2017', url: LINK.bpi, events: 'Pedidos de empréstimo de um banco: A_Create, O_Offer, W_Call after offers, O_Accepted…', question: 'Com quais pedidos aceitos o pedido em andamento se parece, e o que veio a seguir neles?' },
       ],
     },
     {
@@ -165,10 +165,10 @@ const DETAILS: Record<Lang, Detail[]> = {
       ],
     },
     {
-      person: 'Borrower in a loan conversation (the lead)', note: 'Loan officer contact (call, email), quote, documents, offer', time: 'Hours or days between contacts, up to closing (or up to today, for a journey in progress)', tribe: 'Similar successful journeys, cut before closing',
-      value: 'Groups the journeys that became a loan by what happened before closing. When today\'s journey looks like one of those groups, the loan officer sees the next best action: the step that came next in similar journeys and led to the sale.',
+      person: 'Customer interested in a loan', note: 'Sales contact, quote, offer', time: 'Time between contacts', tribe: 'Similar successful journeys',
+      value: 'The salesperson sees the next best action to close the sale, based on successful journeys similar to the customer\'s.',
       datasets: [
-        { name: 'BPI Challenge 2017', url: LINK.bpi, events: 'A bank\'s loan applications: A_Create, O_Offer, W_Call after offers, O_Accepted…', question: 'Which accepted applications, cut before acceptance, does the open one look like? Which activity came next in them?' },
+        { name: 'BPI Challenge 2017', url: LINK.bpi, events: 'A bank\'s loan applications: A_Create, O_Offer, W_Call after offers, O_Accepted…', question: 'Which accepted applications does the open one look like, and what came next in them?' },
       ],
     },
     {

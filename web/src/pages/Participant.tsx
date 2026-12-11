@@ -435,6 +435,7 @@ function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEve
   }
   const playingMine = playback.playing && playingWhose === 'mine'
   const playingMate = playback.playing && playingWhose === 'mate'
+  const span = Math.max(notes.at(-1)?.t ?? 0, mateNotes.at(-1)?.t ?? 0)
   return (
     <div className="flex flex-1 flex-col justify-center gap-5 py-4" style={{ perspective: 1200 }}>
       <div className="flex justify-end">
@@ -457,18 +458,19 @@ function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEve
         <h2 className="mt-5 font-display text-[38px] font-bold leading-[1.02] tracking-tight">{loc(result, 'profileTitle')}</h2>
         <p className="mt-4 text-[15px] leading-relaxed text-white/75">{loc(result, 'profileText')}</p>
 
-        <div className="mt-6 h-24 rounded-2xl bg-black/25 p-2">
-          <PianoRoll notes={notes} playhead={playingMine ? playback.playhead : null} activeIndex={playingMine ? playback.activeIndex : null} height={80} compact />
-        </div>
-
-        <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+        <div className="mt-6 grid grid-cols-3 gap-2 text-center">
           <Stat label={t('p.statNotes')} value={String(notes.length)} />
           <Stat label={t('common.nps')} value={(result.notesPerSecond ?? 0).toFixed(1)} />
           <Stat label={t('p.statOriginality')} value={`${result.originality ?? 0}%`} />
         </div>
 
+        <div className="mt-5 rounded-2xl bg-white/5 px-4 py-3">
+          <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.yourMelody')}</p>
+          <MelodyRow notes={notes} span={span} playing={playingMine} playhead={playback.playhead} activeIndex={playback.activeIndex} onToggle={() => toggle('mine')} />
+        </div>
+
         {result.soulmate && (
-          <div className="mt-5 rounded-2xl bg-white/5 px-4 py-3">
+          <div className="mt-3 rounded-2xl bg-white/5 px-4 py-3">
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.soulmate')}</p>
@@ -480,27 +482,32 @@ function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEve
               {result.score != null && <span className="font-mono text-2xl font-bold text-gradient">{Math.round(result.score * 100)}</span>}
             </div>
             {mateNotes.length > 0 && (
-              <div className="mt-3 flex items-center gap-3">
-                <div className="h-14 flex-1 rounded-xl bg-black/25 p-1.5">
-                  <PianoRoll notes={mateNotes} playhead={playingMate ? playback.playhead : null} activeIndex={playingMate ? playback.activeIndex : null} height={44} compact />
-                </div>
-                <Button variant="soft" size="sm" onClick={() => toggle('mate')}>
-                  <PlayIcon playing={playingMate} /> <span className="whitespace-nowrap">{t('p.listenSoulmate')}</span>
-                </Button>
-              </div>
+              <MelodyRow notes={mateNotes} span={span} playing={playingMate} playhead={playback.playhead} activeIndex={playback.activeIndex} onToggle={() => toggle('mate')} />
             )}
           </div>
         )}
         <p className="mt-4 text-center font-mono text-[10px] uppercase tracking-[0.25em] text-white/30">{name}</p>
       </motion.div>
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="soft" onClick={() => toggle('mine')}>
-          <PlayIcon playing={playingMine} /> <span className="whitespace-nowrap">{t('p.listenAgain')}</span>
-        </Button>
-        <Button variant="ghost" onClick={onAgain}>
-          {t('p.playAnother')}
-        </Button>
+      <Button variant="ghost" onClick={onAgain}>
+        {t('p.playAnother')}
+      </Button>
+    </div>
+  )
+}
+
+type MelodyRowProps = { notes: NoteEvent[]; span: number; playing: boolean; playhead: number | null; activeIndex: number | null; onToggle: () => void }
+
+/** One melody of the final card with its own play button. `span` keeps both melodies on the same time scale. */
+function MelodyRow({ notes, span, playing, playhead, activeIndex, onToggle }: MelodyRowProps) {
+  const { t } = useI18n()
+  return (
+    <div className="mt-2 flex items-center gap-3">
+      <div className="h-16 min-w-0 flex-1 rounded-xl bg-black/25 p-1.5">
+        <PianoRoll notes={notes} durationMs={span} playhead={playing ? playhead : null} activeIndex={playing ? activeIndex : null} height={52} compact />
       </div>
+      <Button variant="soft" size="sm" onClick={onToggle}>
+        <PlayIcon playing={playing} /> <span className="whitespace-nowrap">{t('p.listen')}</span>
+      </Button>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { Aurora } from '../components/Aurora'
+import { CopyLink } from '../components/CopyLink'
 import { LangToggle } from '../components/LangToggle'
 import { Button, Logo, Neo4jLogo, Spinner } from '../components/ui'
 import { api, type CreatedEvent } from '../lib/api'
@@ -97,6 +98,7 @@ function Created({ event, onAnother }: { event: CreatedEvent; onAnother: () => v
           </div>
         </div>
         <p className="font-mono text-xs uppercase tracking-[0.25em] text-mute">{t('event.made.scan')}</p>
+        <CopyLink url={url} />
       </div>
 
       <div className="space-y-6">
