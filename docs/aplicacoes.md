@@ -59,9 +59,9 @@ Cada matrícula de um aluno numa disciplina é o nó base, e a jornada dele é a
 |---|---|---|---|
 | [NASA C-MAPSS Turbofan](https://www.kaggle.com/datasets/behrad3d/nasa-cmaps) | Motor | Leituras de sensores discretizadas em faixas (ex.: "temperatura alta") | Motores com a mesma escalada de sinais antes da falha |
 
-### Próxima melhor ação (vendas de crédito)
+### Vendas e crédito
 
-Vendedores entram em contato com clientes para vender empréstimos. As jornadas que viraram empréstimo são agrupadas pelo que aconteceu **antes** do fechamento. A jornada em andamento é comparada com esses grupos, e o passo que veio a seguir nas jornadas parecidas é a próxima melhor ação sugerida ao vendedor.
+Identificar a próxima melhor ação para fechar uma venda, com base nas jornadas de sucesso. Vendedores entram em contato com clientes para vender empréstimos. As jornadas que viraram empréstimo são agrupadas pelo que aconteceu **antes** do fechamento. A jornada em andamento é comparada com esses grupos, e o passo que veio a seguir nas jornadas parecidas é a próxima melhor ação sugerida ao vendedor.
 
 | Dataset | Nó base | Eventos | Pergunta |
 |---|---|---|---|

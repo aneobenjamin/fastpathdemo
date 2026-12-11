@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
+import { CopyLink } from '../../../components/CopyLink'
 import { joinUrl } from '../../../lib/events'
 import { useI18n } from '../../../lib/i18n'
 import { NOTES } from '../../../lib/notes'
@@ -19,6 +20,7 @@ export function Lobby({ lobby, eventCode }: { lobby: LobbyData | null; eventCode
         </div>
         <p className="font-mono text-sm text-white/60">{joinUrl(eventCode).replace(/^https?:\/\//, '').replace(/#.*$/, '')}
           <span className="ml-3 text-white">{eventCode}</span></p>
+        <CopyLink url={url} />
       </motion.div>
 
       <div className="space-y-10">
