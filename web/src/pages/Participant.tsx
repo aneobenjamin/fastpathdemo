@@ -437,7 +437,7 @@ function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEve
   const playingMate = playback.playing && playingWhose === 'mate'
   const span = Math.max(notes.at(-1)?.t ?? 0, mateNotes.at(-1)?.t ?? 0)
   return (
-    <div className="flex flex-1 flex-col justify-center gap-5 py-4" style={{ perspective: 1200 }}>
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-5 py-4 lg:max-w-5xl" style={{ perspective: 1200 }}>
       <div className="flex justify-end">
         <LangToggle size="sm" />
       </div>
@@ -445,50 +445,56 @@ function Reveal({ name, notes, result, onAgain }: { name: string; notes: NoteEve
         initial={{ rotateY: 180, scale: 0.85, opacity: 0 }}
         animate={{ rotateY: 0, scale: 1, opacity: 1 }}
         transition={{ duration: 1.1, ease: [0.2, 0.8, 0.2, 1] }}
-        className="border-gradient relative overflow-hidden rounded-[32px] p-6"
+        className="border-gradient relative overflow-hidden rounded-[32px] p-6 lg:p-10"
         style={{ ['--from' as string]: color, ['--to' as string]: '#FF4FD8', background: `radial-gradient(120% 80% at 0% 0%, ${color}30, transparent 60%), linear-gradient(180deg,#14122a,#0a0916)` }}
       >
-        <div className="flex items-center justify-between">
-          <Chip color={color}>{t('p.tribe')}</Chip>
-          <Neo4jLogo size="sm" className="text-white/70" />
-        </div>
-        <p className="mt-3 font-display text-lg font-semibold" style={{ color }}>
-          {loc(result, 'tribeName')}
-        </p>
-        <h2 className="mt-5 font-display text-[38px] font-bold leading-[1.02] tracking-tight">{loc(result, 'profileTitle')}</h2>
-        <p className="mt-4 text-[15px] leading-relaxed text-white/75">{loc(result, 'profileText')}</p>
-
-        <div className="mt-6 grid grid-cols-3 gap-2 text-center">
-          <Stat label={t('p.statNotes')} value={String(notes.length)} />
-          <Stat label={t('common.nps')} value={(result.notesPerSecond ?? 0).toFixed(1)} />
-          <Stat label={t('p.statOriginality')} value={`${result.originality ?? 0}%`} />
-        </div>
-
-        <div className="mt-5 rounded-2xl bg-white/5 px-4 py-3">
-          <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.yourMelody')}</p>
-          <MelodyRow notes={notes} span={span} playing={playingMine} playhead={playback.playhead} activeIndex={playback.activeIndex} onToggle={() => toggle('mine')} />
-        </div>
-
-        {result.soulmate && (
-          <div className="mt-3 rounded-2xl bg-white/5 px-4 py-3">
+        <div className="lg:grid lg:grid-cols-2 lg:items-center lg:gap-10">
+          <div>
             <div className="flex items-center justify-between">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.soulmate')}</p>
-                <p className="font-display text-lg font-semibold">
-                  {result.soulmateIsBot ? botName(result.soulmate, lang) : result.soulmate}
-                  {result.soulmateIsBot && <span className="ml-2 text-xs text-white/40">{t('p.botTag')}</span>}
-                </p>
-              </div>
-              {result.score != null && <span className="font-mono text-2xl font-bold text-gradient">{Math.round(result.score * 100)}</span>}
+              <Chip color={color}>{t('p.tribe')}</Chip>
+              <Neo4jLogo size="sm" className="text-white/70" />
             </div>
-            {mateNotes.length > 0 && (
-              <MelodyRow notes={mateNotes} span={span} playing={playingMate} playhead={playback.playhead} activeIndex={playback.activeIndex} onToggle={() => toggle('mate')} />
+            <p className="mt-3 font-display text-lg font-semibold" style={{ color }}>
+              {loc(result, 'tribeName')}
+            </p>
+            <h2 className="mt-5 font-display text-[38px] font-bold leading-[1.02] tracking-tight">{loc(result, 'profileTitle')}</h2>
+            <p className="mt-4 text-[15px] leading-relaxed text-white/75">{loc(result, 'profileText')}</p>
+
+            <div className="mt-6 grid grid-cols-3 gap-2 text-center">
+              <Stat label={t('p.statNotes')} value={String(notes.length)} />
+              <Stat label={t('common.nps')} value={(result.notesPerSecond ?? 0).toFixed(1)} />
+              <Stat label={t('p.statOriginality')} value={`${result.originality ?? 0}%`} />
+            </div>
+          </div>
+
+          <div>
+            <div className="mt-5 rounded-2xl bg-white/5 px-4 py-3 lg:mt-0">
+              <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.yourMelody')}</p>
+              <MelodyRow notes={notes} span={span} playing={playingMine} playhead={playback.playhead} activeIndex={playback.activeIndex} onToggle={() => toggle('mine')} />
+            </div>
+
+            {result.soulmate && (
+              <div className="mt-3 rounded-2xl bg-white/5 px-4 py-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mute">{t('p.soulmate')}</p>
+                    <p className="font-display text-lg font-semibold">
+                      {result.soulmateIsBot ? botName(result.soulmate, lang) : result.soulmate}
+                      {result.soulmateIsBot && <span className="ml-2 text-xs text-white/40">{t('p.botTag')}</span>}
+                    </p>
+                  </div>
+                  {result.score != null && <span className="font-mono text-2xl font-bold text-gradient">{Math.round(result.score * 100)}</span>}
+                </div>
+                {mateNotes.length > 0 && (
+                  <MelodyRow notes={mateNotes} span={span} playing={playingMate} playhead={playback.playhead} activeIndex={playback.activeIndex} onToggle={() => toggle('mate')} />
+                )}
+              </div>
             )}
           </div>
-        )}
-        <p className="mt-4 text-center font-mono text-[10px] uppercase tracking-[0.25em] text-white/30">{name}</p>
+        </div>
+        <p className="mt-4 text-center font-mono text-[10px] uppercase tracking-[0.25em] text-white/30 lg:mt-8">{name}</p>
       </motion.div>
-      <Button variant="ghost" onClick={onAgain}>
+      <Button variant="ghost" className="lg:mx-auto lg:w-80" onClick={onAgain}>
         {t('p.playAnother')}
       </Button>
     </div>
