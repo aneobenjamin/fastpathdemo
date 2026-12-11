@@ -138,6 +138,23 @@ def test_the_participant_sees_their_own_echo_and_tribe_after_the_run(ran, client
     assert 0 <= result["score"] <= 1
 
 
+def test_the_participant_can_listen_to_their_soulmate(ran, client):
+    event, ids = ran
+
+    result = client.get(f"/api/events/{event['eventCode']}/performances/{ids['Ana']}/result").json()
+
+    mate = cypher(
+        """
+        MATCH (:Performance {id: $id})-[:SIMILAR_TO {mode: 'full', rank: 1}]->(m:Performance)
+        MATCH (e:NoteEvent {perfId: m.id})
+        WITH e ORDER BY e.seq
+        RETURN collect({t: e.t, code: e.noteCode}) AS notes
+        """,
+        id=ids["Ana"],
+    )[0]["notes"]
+    assert mate and result["soulmateNotes"] == mate
+
+
 def test_a_run_counts_as_activity(client):
     event = create(client)
     before = cypher("MATCH (e:Event {id: $e}) RETURN e.lastActivityAt AS at", e=event["eventCode"])[0]["at"]
